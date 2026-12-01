@@ -4,7 +4,7 @@
   "description": "Feed health, change tracking and Cilium enforcement for the runtime-managed AbuseIPDB denylist. Detailed per-IP investigation is done in Loki / Hubble, not as metric labels. Per-IP block detail lives on the Blocked Sources dashboard.",
   "schemaVersion": 39,
   "version": 3,
-  "refresh": "30s",
+  "refresh": "1m",
   "time": {
     "from": "now-24h",
     "to": "now"

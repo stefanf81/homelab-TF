@@ -4,7 +4,7 @@
   "description": "Trivy vulnerability, misconfiguration, RBAC, exposed secret, compliance, and operator health metrics. Based on Aqua's Grafana dashboard 17813.",
   "schemaVersion": 39,
   "version": 4,
-  "refresh": "1m",
+  "refresh": "5m",
   "time": {
     "from": "now-24h",
     "to": "now"

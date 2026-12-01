@@ -89,6 +89,24 @@ spec:
             embedded_cache:
               enabled: true
               max_size_mb: 100
+        # Most Loki panels on the custom dashboards (stats, tables, bar gauges)
+        # are instant queries over [$__range], which cache_results does not
+        # cover: Blocked Sources re-scanned 24h of logs with 8 of them every
+        # minute, Rate Limits 6h with 9 every 5 minutes. Loki already splits
+        # instant metric queries by split_instant_metric_queries_by_interval
+        # (default 1h); aligning the splits to whole hours keeps their cache keys
+        # stable between refreshes, so only the partial first/last hour and the
+        # uncached freshness window are scanned again. Split results are summed
+        # (count/sum_over_time), so totals are unchanged; quantile_over_time is
+        # not split. Separate, smaller embedded cache: instant results are
+        # vectors, and the range cache keeps its own 100 MB.
+        cache_instant_metric_results: true
+        instant_metric_query_split_align: true
+        instant_metric_results_cache:
+          cache:
+            embedded_cache:
+              enabled: true
+              max_size_mb: 50
       compactor:
         retention_enabled: true
         delete_request_store: filesystem

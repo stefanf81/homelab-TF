@@ -111,6 +111,11 @@ disks with `backup=0`: VM backups exclude this data (backups are REL-02 in the b
 - **Loki:** monolithic, no nginx gateway (clients use the Service on 3100), no rules sidecar,
   an in-process 100 MB results cache, and ingestion limits of 8 MB/s with a 16 MB burst (the
   4/6 MB default made the 15 MB per-stream burst unreachable).
+- **Loki instant-query cache:** stats, tables and bar gauges over `[$__range]` are instant
+  queries, which `cache_results` does not cover. `cache_instant_metric_results` with
+  `instant_metric_query_split_align` caches their hourly splits (own 50 MB embedded cache), so
+  Blocked Sources (8 such queries over 24h, every minute) and Rate Limits (9 over 6h, every
+  5 minutes) no longer re-scan the whole range on each refresh.
 - **Dashboards read Alloy-derived counters** for the WAF and Rate Limits overviews instead of
   scanning Loki: data read per open at 6h fell from 949 to 89 MB and from 2,108 to 516 MB.
 - **Kyverno** runs only the admission and reports controllers (PERF-11).

@@ -4947,7 +4947,7 @@
               "expr": "avg(rate(cilium_nodes_all_events_received_total{k8s_app=\"cilium\", pod=~\"$pod\"}[$__rate_interval])) by (pod, event_type, source) * 60",
               "format": "time_series",
               "intervalFactor": 1,
-              "legendFormat": "{{eventType}} {{source}}",
+              "legendFormat": "{{event_type}} {{source}}",
               "refId": "B"
             }
           ],
@@ -5686,7 +5686,7 @@
               "expr": "sum(rate(cilium_policy_l7_total{rule=\"denied\", k8s_app=\"cilium\", pod=~\"$pod\"}[$__rate_interval])) by (proxy_type)",
               "format": "time_series",
               "intervalFactor": 1,
-              "legendFormat": "{{reason}}",
+              "legendFormat": "{{proxy_type}}",
               "range": true,
               "refId": "A"
             }
