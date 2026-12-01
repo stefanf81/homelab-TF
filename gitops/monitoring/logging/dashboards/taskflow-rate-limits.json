@@ -1084,599 +1084,600 @@
     {
       "id": 107,
       "type": "row",
-      "title": "Client and request tables — selected range",
-      "collapsed": false,
+      "title": "Client and request tables — selected range (scans logs)",
+      "collapsed": true,
       "gridPos": {
         "x": 0,
         "y": 29,
         "w": 24,
         "h": 1
       },
-      "panels": []
-    },
-    {
-      "id": 7,
-      "type": "table",
-      "title": "Top 10 paths receiving 429",
-      "description": "Ranked subset of request paths receiving HTTP 429 (query strings removed, aggregated at query time). Thousands of distinct paths can tie at one or two hits and only ten rows are shown; see the path-category panel for total volume. If the table shows \"maximum number of series (20000) reached\", more than 20,000 distinct values were seen in the selected range (itself a sign of a scan); narrow the time range or use the bounded category panels.",
-      "gridPos": {
-        "x": 0,
-        "y": 30,
-        "w": 8,
-        "h": 7
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "${lokiDatasource}"
-      },
-      "targets": [
+      "panels": [
         {
-          "refId": "A",
-          "expr": "topk(10, sum by (request_path) (count_over_time({job=\"coraza-waf\", container=\"waf\", application=~\"$application\"} |= \"\\\"handled request\\\"\" |= \"\\\"status\\\":429\" | json status=\"status\", request_uri=\"request.uri\", client_ip=\"request.client_ip\" | __error__=\"\" | status=429 | request_uri!=\"\" | client_ip=~`$client_ip` | label_format request_path=`{{ regexReplaceAll \"\\\\?.*$\" .request_uri \"\" }}` [$__range])))",
-          "queryType": "instant"
-        }
-      ],
-      "transformations": [
-        {
-          "id": "labelsToFields",
-          "options": {
-            "mode": "columns"
-          }
-        },
-        {
-          "id": "merge",
-          "options": {}
-        },
-        {
-          "id": "organize",
-          "options": {
-            "excludeByName": {
-              "Time": true
-            },
-            "indexByName": {
-              "request_path": 0,
-              "Value": 1
-            },
-            "renameByName": {
-              "request_path": "Request path",
-              "Value": "429 responses"
+          "id": 7,
+          "type": "table",
+          "title": "Top 10 paths receiving 429",
+          "description": "Ranked subset of request paths receiving HTTP 429 (query strings removed, aggregated at query time). Thousands of distinct paths can tie at one or two hits and only ten rows are shown; see the path-category panel for total volume. If the table shows \"maximum number of series (20000) reached\", more than 20,000 distinct values were seen in the selected range (itself a sign of a scan); narrow the time range or use the bounded category panels.",
+          "gridPos": {
+            "x": 0,
+            "y": 30,
+            "w": 8,
+            "h": 7
+          },
+          "datasource": {
+            "type": "loki",
+            "uid": "${lokiDatasource}"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "topk(10, sum by (request_path) (count_over_time({job=\"coraza-waf\", container=\"waf\", application=~\"$application\"} |= \"\\\"handled request\\\"\" |= \"\\\"status\\\":429\" | json status=\"status\", request_uri=\"request.uri\", client_ip=\"request.client_ip\" | __error__=\"\" | status=429 | request_uri!=\"\" | client_ip=~`$client_ip` | label_format request_path=`{{ regexReplaceAll \"\\\\?.*$\" .request_uri \"\" }}` [$__range])))",
+              "queryType": "instant"
             }
-          }
-        }
-      ],
-      "options": {
-        "showHeader": true,
-        "cellHeight": "sm",
-        "sortBy": [
-          {
-            "displayName": "429 responses",
-            "desc": true
-          }
-        ]
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "decimals": 0,
-          "noValue": "—"
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byType",
-              "options": "number"
-            },
-            "properties": [
-              {
-                "id": "displayName",
-                "value": "429 responses"
-              },
-              {
-                "id": "custom.width",
-                "value": 140
+          ],
+          "transformations": [
+            {
+              "id": "labelsToFields",
+              "options": {
+                "mode": "columns"
               }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "id": 8,
-      "type": "table",
-      "title": "Top 10 client IPs receiving 429",
-      "description": "Caddy's resolved visitor IP, parsed at query time to avoid a high-cardinality label. Click an IP to open the Access Logs and WAF dashboards filtered to that client. When the Client IP filter is set, only the matching IP can appear. If the table shows \"maximum number of series (20000) reached\", more than 20,000 distinct values were seen in the selected range (itself a sign of a scan); narrow the time range or use the bounded category panels.",
-      "gridPos": {
-        "x": 8,
-        "y": 30,
-        "w": 8,
-        "h": 7
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "${lokiDatasource}"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "topk(10, sum by (client_ip) (count_over_time({job=\"coraza-waf\", container=\"waf\", application=~\"$application\"} |= \"\\\"handled request\\\"\" |= \"\\\"status\\\":429\" | json status=\"status\", client_ip=\"request.client_ip\" | __error__=\"\" | status=429 | client_ip != \"\" | client_ip=~`$client_ip` [$__range])))",
-          "queryType": "instant"
-        }
-      ],
-      "transformations": [
-        {
-          "id": "labelsToFields",
-          "options": {
-            "mode": "columns"
-          }
-        },
-        {
-          "id": "merge",
-          "options": {}
-        },
-        {
-          "id": "organize",
-          "options": {
-            "excludeByName": {
-              "Time": true
             },
-            "indexByName": {
-              "client_ip": 0,
-              "Value": 1
+            {
+              "id": "merge",
+              "options": {}
             },
-            "renameByName": {
-              "client_ip": "Client IP",
-              "Value": "429 responses"
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true
+                },
+                "indexByName": {
+                  "request_path": 0,
+                  "Value": 1
+                },
+                "renameByName": {
+                  "request_path": "Request path",
+                  "Value": "429 responses"
+                }
+              }
             }
-          }
-        }
-      ],
-      "options": {
-        "showHeader": true,
-        "cellHeight": "sm",
-        "sortBy": [
-          {
-            "displayName": "429 responses",
-            "desc": true
-          }
-        ]
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "decimals": 0,
-          "noValue": "—"
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byType",
-              "options": "number"
-            },
-            "properties": [
+          ],
+          "options": {
+            "showHeader": true,
+            "cellHeight": "sm",
+            "sortBy": [
               {
-                "id": "displayName",
-                "value": "429 responses"
-              },
-              {
-                "id": "custom.width",
-                "value": 140
+                "displayName": "429 responses",
+                "desc": true
               }
             ]
           },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "client_ip"
+          "fieldConfig": {
+            "defaults": {
+              "unit": "none",
+              "decimals": 0,
+              "noValue": "—"
             },
-            "properties": [
+            "overrides": [
               {
-                "id": "links",
-                "value": [
+                "matcher": {
+                  "id": "byType",
+                  "options": "number"
+                },
+                "properties": [
                   {
-                    "title": "Access logs for this IP",
-                    "url": "/d/taskflow-access-logs/taskflow-access-logs?${__url_time_range}&var-client_ip=${__value.raw}"
+                    "id": "displayName",
+                    "value": "429 responses"
                   },
                   {
-                    "title": "WAF detections for this IP",
-                    "url": "/d/taskflow-waf/taskflow-waf?${__url_time_range}&var-client_ip=${__value.raw}"
-                  },
-                  {
-                    "title": "Look up on AbuseIPDB",
-                    "url": "https://www.abuseipdb.com/check/${__value.raw}",
-                    "targetBlank": true
+                    "id": "custom.width",
+                    "value": 140
                   }
                 ]
               }
             ]
           }
-        ]
-      }
-    },
-    {
-      "id": 9,
-      "type": "table",
-      "title": "Top 10 hosts receiving 429",
-      "description": "Currently all public TaskFlow traffic uses www.jokelab.dev; the panel is kept for future hostnames on this Gateway.",
-      "gridPos": {
-        "x": 16,
-        "y": 30,
-        "w": 8,
-        "h": 7
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "${lokiDatasource}"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "topk(10, sum by (request_host) (count_over_time({job=\"coraza-waf\", container=\"waf\", application=~\"$application\"} |= \"\\\"handled request\\\"\" |= \"\\\"status\\\":429\" | json status=\"status\", request_host=\"request.host\", client_ip=\"request.client_ip\" | __error__=\"\" | status=429 | request_host != \"\" | client_ip=~`$client_ip` [$__range])))",
-          "queryType": "instant"
-        }
-      ],
-      "transformations": [
-        {
-          "id": "labelsToFields",
-          "options": {
-            "mode": "columns"
-          }
         },
         {
-          "id": "merge",
-          "options": {}
-        },
-        {
-          "id": "organize",
-          "options": {
-            "excludeByName": {
-              "Time": true
-            },
-            "indexByName": {
-              "request_host": 0,
-              "Value": 1
-            },
-            "renameByName": {
-              "request_host": "Host",
-              "Value": "429 responses"
+          "id": 8,
+          "type": "table",
+          "title": "Top 10 client IPs receiving 429",
+          "description": "Caddy's resolved visitor IP, parsed at query time to avoid a high-cardinality label. Click an IP to open the Access Logs and WAF dashboards filtered to that client. When the Client IP filter is set, only the matching IP can appear. If the table shows \"maximum number of series (20000) reached\", more than 20,000 distinct values were seen in the selected range (itself a sign of a scan); narrow the time range or use the bounded category panels.",
+          "gridPos": {
+            "x": 8,
+            "y": 30,
+            "w": 8,
+            "h": 7
+          },
+          "datasource": {
+            "type": "loki",
+            "uid": "${lokiDatasource}"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "topk(10, sum by (client_ip) (count_over_time({job=\"coraza-waf\", container=\"waf\", application=~\"$application\"} |= \"\\\"handled request\\\"\" |= \"\\\"status\\\":429\" | json status=\"status\", client_ip=\"request.client_ip\" | __error__=\"\" | status=429 | client_ip != \"\" | client_ip=~`$client_ip` [$__range])))",
+              "queryType": "instant"
             }
-          }
-        }
-      ],
-      "options": {
-        "showHeader": true,
-        "cellHeight": "sm",
-        "sortBy": [
-          {
-            "displayName": "429 responses",
-            "desc": true
-          }
-        ]
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "decimals": 0,
-          "noValue": "—"
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byType",
-              "options": "number"
-            },
-            "properties": [
-              {
-                "id": "displayName",
-                "value": "429 responses"
-              },
-              {
-                "id": "custom.width",
-                "value": 140
+          ],
+          "transformations": [
+            {
+              "id": "labelsToFields",
+              "options": {
+                "mode": "columns"
               }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "id": 22,
-      "type": "bargauge",
-      "title": "429 response paths by category",
-      "description": "Matching 429 requests grouped into bounded path categories, so scans with thousands of distinct paths still show meaningful totals. Every matching request lands in exactly one category; Other collects unclassified paths. Matching is case-sensitive; uncommon uppercase variants land in Other.",
-      "gridPos": {
-        "x": 0,
-        "y": 37,
-        "w": 12,
-        "h": 7
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "${lokiDatasource}"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum by (category) (count_over_time({job=\"coraza-waf\", container=\"waf\", application=~\"$application\"} |= \"\\\"handled request\\\"\" |= \"\\\"status\\\":429\" | json status=\"status\", request_uri=\"request.uri\", client_ip=\"request.client_ip\" | __error__=\"\" | status=429 | request_uri!=\"\" | client_ip=~`$client_ip` | label_format path=`{{ regexReplaceAll \"\\\\?.*$\" .request_uri \"\" }}` | label_format category=`{{ if or (hasSuffix \".zip\" .path) (hasSuffix \".tar\" .path) (hasSuffix \".tgz\" .path) (hasSuffix \".gz\" .path) (hasSuffix \".bz2\" .path) (hasSuffix \".rar\" .path) (hasSuffix \".7z\" .path) (hasSuffix \".bak\" .path) (hasSuffix \".old\" .path) (hasSuffix \".orig\" .path) (hasSuffix \".save\" .path) (hasSuffix \".sql\" .path) (hasSuffix \".dump\" .path) (hasSuffix \".swp\" .path) }}Archive/backup{{ else if or (hasPrefix \"/.env\" .path) (hasPrefix \"/.git\" .path) (hasPrefix \"/.svn\" .path) (hasPrefix \"/.hg\" .path) (hasPrefix \"/.htpasswd\" .path) (hasPrefix \"/.htaccess\" .path) (hasPrefix \"/.DS_Store\" .path) (hasPrefix \"/.aws\" .path) (hasPrefix \"/.ssh\" .path) (hasSuffix \"wp-config\" .path) }}Config/source-control{{ else if or (hasSuffix \".php\" .path) (hasSuffix \".asp\" .path) (hasSuffix \".aspx\" .path) (hasSuffix \".jsp\" .path) (hasSuffix \".jspx\" .path) (hasSuffix \".cgi\" .path) (hasSuffix \".sh\" .path) (hasSuffix \".pl\" .path) (hasSuffix \".py\" .path) (hasSuffix \".rb\" .path) }}Script endpoints{{ else if or (hasPrefix \"/api\" .path) (hasPrefix \"/actuator\" .path) (hasPrefix \"/graphql\" .path) }}API routes{{ else if or (hasPrefix \"/assets/\" .path) (hasPrefix \"/static/\" .path) (hasSuffix \".js\" .path) (hasSuffix \".css\" .path) (hasSuffix \".png\" .path) (hasSuffix \".jpg\" .path) (hasSuffix \".jpeg\" .path) (hasSuffix \".gif\" .path) (hasSuffix \".svg\" .path) (hasSuffix \".ico\" .path) (hasSuffix \".woff\" .path) (hasSuffix \".woff2\" .path) (hasSuffix \".map\" .path) }}Static assets{{ else }}Other{{ end }}` | drop request_uri, path [$__range]))",
-          "queryType": "instant",
-          "legendFormat": "{{category}}"
-        }
-      ],
-      "transformations": [
-        {
-          "id": "organize",
-          "options": {
-            "excludeByName": {
-              "Time": true
+            },
+            {
+              "id": "merge",
+              "options": {}
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true
+                },
+                "indexByName": {
+                  "client_ip": 0,
+                  "Value": 1
+                },
+                "renameByName": {
+                  "client_ip": "Client IP",
+                  "Value": "429 responses"
+                }
+              }
             }
-          }
-        },
-        {
-          "id": "sortBy",
+          ],
           "options": {
-            "sort": [
+            "showHeader": true,
+            "cellHeight": "sm",
+            "sortBy": [
               {
-                "field": "Value #A",
+                "displayName": "429 responses",
                 "desc": true
               }
             ]
-          }
-        },
-        {
-          "id": "rowsToFields",
-          "options": {}
-        }
-      ],
-      "options": {
-        "orientation": "horizontal",
-        "displayMode": "basic",
-        "namePlacement": "top",
-        "textMode": "value_and_name",
-        "valueMode": "text",
-        "sizing": "manual",
-        "minVizHeight": 24,
-        "maxVizHeight": 40,
-        "text": {
-          "titleSize": 13,
-          "valueSize": 16
-        },
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "showUnfilled": true
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "decimals": 0,
-          "displayName": "${__field.name}",
-          "color": {
-            "mode": "palette-classic-by-name"
           },
-          "min": 0
-        },
-        "overrides": []
-      }
-    },
-    {
-      "id": 23,
-      "type": "table",
-      "title": "Top 10 User-Agents receiving 429",
-      "description": "Top self-reported User-Agent values among 429 responses in the selected range. A browser-like User-Agent does not identify a real browser or person, and it can be spoofed. Empty values are grouped as (missing). If the table shows \"maximum number of series (20000) reached\", more than 20,000 distinct values were seen in the selected range (itself a sign of a scan); narrow the time range or use the bounded category panels.",
-      "gridPos": {
-        "x": 12,
-        "y": 37,
-        "w": 12,
-        "h": 7
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "${lokiDatasource}"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "topk(10, sum by (user_agent) (count_over_time({job=\"coraza-waf\", container=\"waf\", application=~\"$application\"} |= \"\\\"handled request\\\"\" |= \"\\\"status\\\":429\" | json status=\"status\", user_agent=`request.headers[\"User-Agent\"][0]`, request_uri=\"request.uri\", client_ip=\"request.client_ip\" | __error__=\"\" | status=429 | request_uri != \"\" | client_ip=~`$client_ip` | label_format user_agent=`{{ if .user_agent }}{{ .user_agent }}{{ else }}(missing){{ end }}` [$__range])))",
-          "queryType": "instant"
-        }
-      ],
-      "transformations": [
-        {
-          "id": "labelsToFields",
-          "options": {
-            "mode": "columns"
+          "fieldConfig": {
+            "defaults": {
+              "unit": "none",
+              "decimals": 0,
+              "noValue": "—"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byType",
+                  "options": "number"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "429 responses"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 140
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "client_ip"
+                },
+                "properties": [
+                  {
+                    "id": "links",
+                    "value": [
+                      {
+                        "title": "Access logs for this IP",
+                        "url": "/d/taskflow-access-logs/taskflow-access-logs?${__url_time_range}&var-client_ip=${__value.raw}"
+                      },
+                      {
+                        "title": "WAF detections for this IP",
+                        "url": "/d/taskflow-waf/taskflow-waf?${__url_time_range}&var-client_ip=${__value.raw}"
+                      },
+                      {
+                        "title": "Look up on AbuseIPDB",
+                        "url": "https://www.abuseipdb.com/check/${__value.raw}",
+                        "targetBlank": true
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
           }
         },
         {
-          "id": "merge",
-          "options": {}
-        },
-        {
-          "id": "organize",
-          "options": {
-            "excludeByName": {
-              "Time": true
-            },
-            "indexByName": {
-              "user_agent": 0,
-              "Value": 1
-            },
-            "renameByName": {
-              "user_agent": "User agent",
-              "Value": "429 responses"
+          "id": 9,
+          "type": "table",
+          "title": "Top 10 hosts receiving 429",
+          "description": "Currently all public TaskFlow traffic uses www.jokelab.dev; the panel is kept for future hostnames on this Gateway.",
+          "gridPos": {
+            "x": 16,
+            "y": 30,
+            "w": 8,
+            "h": 7
+          },
+          "datasource": {
+            "type": "loki",
+            "uid": "${lokiDatasource}"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "topk(10, sum by (request_host) (count_over_time({job=\"coraza-waf\", container=\"waf\", application=~\"$application\"} |= \"\\\"handled request\\\"\" |= \"\\\"status\\\":429\" | json status=\"status\", request_host=\"request.host\", client_ip=\"request.client_ip\" | __error__=\"\" | status=429 | request_host != \"\" | client_ip=~`$client_ip` [$__range])))",
+              "queryType": "instant"
             }
-          }
-        }
-      ],
-      "options": {
-        "showHeader": true,
-        "cellHeight": "sm",
-        "sortBy": [
-          {
-            "displayName": "429 responses",
-            "desc": true
-          }
-        ]
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "decimals": 0,
-          "noValue": "—"
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byType",
-              "options": "number"
-            },
-            "properties": [
-              {
-                "id": "displayName",
-                "value": "429 responses"
-              },
-              {
-                "id": "custom.width",
-                "value": 140
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "id": 10,
-      "type": "logs",
-      "title": "Recent rate-limited requests (latest 100)",
-      "description": "Latest 100 Caddy rate-limiter rejections as access-log summaries, including the resolved client IP and Retry-After header. This is a sample: a burst can contain many more matching records than are displayed. Open the Raw JSON evidence row for the complete stored, redacted records.",
-      "gridPos": {
-        "x": 0,
-        "y": 44,
-        "w": 24,
-        "h": 8
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "${lokiDatasource}"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "{job=\"coraza-waf\", container=\"waf\", application=~\"$application\"} |= \"\\\"handled request\\\"\" |= \"\\\"status\\\":429\" | json status=\"status\", request_method=\"request.method\", request_uri=\"request.uri\", client_ip=\"request.client_ip\", rate_limit_zone=\"rate_limit_zone\", retry_after=`resp_headers[\"Retry-After\"][0]` | __error__=\"\" | status=429 | rate_limit_zone!=\"\" | client_ip=~`$client_ip` | line_format `{{.status}} {{.application}} | {{.request_method}} {{.request_uri}} | ip={{.client_ip}} zone={{.rate_limit_zone}} retry-after={{.retry_after | default \"-\"}}s`",
-          "queryType": "range",
-          "maxLines": 100
-        }
-      ],
-      "options": {
-        "showTime": true,
-        "showLabels": false,
-        "showLevel": false,
-        "showCommonLabels": false,
-        "wrapLogMessage": true,
-        "sortOrder": "Descending",
-        "prettifyLogMessage": false,
-        "enableLogDetails": true
-      }
-    },
-    {
-      "id": 11,
-      "type": "stat",
-      "title": "Identity drift — client_ip in pod CIDR",
-      "description": "Requests in the selected range resolving into the pod CIDR (probes excluded), not affected by the Client IP filter. Legitimate in-cluster Gateway clients appear here occasionally, so a single request turns it red; compare shorter ranges, and if the count keeps growing without a known internal client it means the trusted cilium_host peer changed, so per-client buckets are shared — re-run runbook Stage 0 and update trusted_proxies.",
-      "gridPos": {
-        "x": 0,
-        "y": 52,
-        "w": 8,
-        "h": 6
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "${lokiDatasource}"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum(count_over_time({job=\"coraza-waf\", container=\"waf\", application=~\"$application\"} |= \"\\\"handled request\\\"\" != \"\\\"uri\\\":\\\"/waf-healthz\\\"\" |= \"\\\"client_ip\\\":\\\"10.42.\" | json request_uri=\"request.uri\", client_ip=\"request.client_ip\" | __error__=\"\" | request_uri != \"/waf-healthz\" | client_ip=~`10\\.42\\..*` [$__range])) or (0 * sum(count_over_time({job=\"coraza-waf\", container=\"waf\", application=~\"$application\"}[$__range])))",
-          "queryType": "instant"
-        }
-      ],
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
           ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "min": 0,
-          "noValue": "No WAF logs",
-          "color": {
-            "mode": "thresholds"
+          "transformations": [
+            {
+              "id": "labelsToFields",
+              "options": {
+                "mode": "columns"
+              }
+            },
+            {
+              "id": "merge",
+              "options": {}
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true
+                },
+                "indexByName": {
+                  "request_host": 0,
+                  "Value": 1
+                },
+                "renameByName": {
+                  "request_host": "Host",
+                  "Value": "429 responses"
+                }
+              }
+            }
+          ],
+          "options": {
+            "showHeader": true,
+            "cellHeight": "sm",
+            "sortBy": [
+              {
+                "displayName": "429 responses",
+                "desc": true
+              }
+            ]
           },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
+          "fieldConfig": {
+            "defaults": {
+              "unit": "none",
+              "decimals": 0,
+              "noValue": "—"
+            },
+            "overrides": [
               {
-                "color": "gray",
-                "value": null
-              },
-              {
-                "color": "green",
-                "value": 0
-              },
-              {
-                "color": "red",
-                "value": 1
+                "matcher": {
+                  "id": "byType",
+                  "options": "number"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "429 responses"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 140
+                  }
+                ]
               }
             ]
           }
         },
-        "overrides": []
-      }
-    },
-    {
-      "id": 12,
-      "type": "logs",
-      "title": "Pod-CIDR identity samples (latest 100)",
-      "description": "Access-log summaries whose resolved client_ip is in the pod CIDR: known in-cluster clients, or the trusted-peer fallback after a node change. Open the Raw JSON evidence row below for the complete stored, redacted records.",
-      "gridPos": {
-        "x": 8,
-        "y": 52,
-        "w": 16,
-        "h": 6
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "${lokiDatasource}"
-      },
-      "targets": [
         {
-          "refId": "A",
-          "expr": "{job=\"coraza-waf\", container=\"waf\", application=~\"$application\"} |= \"\\\"handled request\\\"\" != \"\\\"uri\\\":\\\"/waf-healthz\\\"\" |= \"\\\"client_ip\\\":\\\"10.42.\" | json status=\"status\", request_method=\"request.method\", request_uri=\"request.uri\", client_ip=\"request.client_ip\", rate_limit_zone=\"rate_limit_zone\" | __error__=\"\" | request_uri != \"/waf-healthz\" | client_ip=~`10\\.42\\..*` | line_format `{{.status}} {{.application}} | {{.request_method}} {{.request_uri}} | ip={{.client_ip}} zone={{.rate_limit_zone | default \"-\"}}`",
-          "queryType": "range",
-          "maxLines": 100
+          "id": 22,
+          "type": "bargauge",
+          "title": "429 response paths by category",
+          "description": "Matching 429 requests grouped into bounded path categories, so scans with thousands of distinct paths still show meaningful totals. Every matching request lands in exactly one category; Other collects unclassified paths. Matching is case-sensitive; uncommon uppercase variants land in Other.",
+          "gridPos": {
+            "x": 0,
+            "y": 37,
+            "w": 12,
+            "h": 7
+          },
+          "datasource": {
+            "type": "loki",
+            "uid": "${lokiDatasource}"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (category) (count_over_time({job=\"coraza-waf\", container=\"waf\", application=~\"$application\"} |= \"\\\"handled request\\\"\" |= \"\\\"status\\\":429\" | json status=\"status\", request_uri=\"request.uri\", client_ip=\"request.client_ip\" | __error__=\"\" | status=429 | request_uri!=\"\" | client_ip=~`$client_ip` | label_format path=`{{ regexReplaceAll \"\\\\?.*$\" .request_uri \"\" }}` | label_format category=`{{ if or (hasSuffix \".zip\" .path) (hasSuffix \".tar\" .path) (hasSuffix \".tgz\" .path) (hasSuffix \".gz\" .path) (hasSuffix \".bz2\" .path) (hasSuffix \".rar\" .path) (hasSuffix \".7z\" .path) (hasSuffix \".bak\" .path) (hasSuffix \".old\" .path) (hasSuffix \".orig\" .path) (hasSuffix \".save\" .path) (hasSuffix \".sql\" .path) (hasSuffix \".dump\" .path) (hasSuffix \".swp\" .path) }}Archive/backup{{ else if or (hasPrefix \"/.env\" .path) (hasPrefix \"/.git\" .path) (hasPrefix \"/.svn\" .path) (hasPrefix \"/.hg\" .path) (hasPrefix \"/.htpasswd\" .path) (hasPrefix \"/.htaccess\" .path) (hasPrefix \"/.DS_Store\" .path) (hasPrefix \"/.aws\" .path) (hasPrefix \"/.ssh\" .path) (hasSuffix \"wp-config\" .path) }}Config/source-control{{ else if or (hasSuffix \".php\" .path) (hasSuffix \".asp\" .path) (hasSuffix \".aspx\" .path) (hasSuffix \".jsp\" .path) (hasSuffix \".jspx\" .path) (hasSuffix \".cgi\" .path) (hasSuffix \".sh\" .path) (hasSuffix \".pl\" .path) (hasSuffix \".py\" .path) (hasSuffix \".rb\" .path) }}Script endpoints{{ else if or (hasPrefix \"/api\" .path) (hasPrefix \"/actuator\" .path) (hasPrefix \"/graphql\" .path) }}API routes{{ else if or (hasPrefix \"/assets/\" .path) (hasPrefix \"/static/\" .path) (hasSuffix \".js\" .path) (hasSuffix \".css\" .path) (hasSuffix \".png\" .path) (hasSuffix \".jpg\" .path) (hasSuffix \".jpeg\" .path) (hasSuffix \".gif\" .path) (hasSuffix \".svg\" .path) (hasSuffix \".ico\" .path) (hasSuffix \".woff\" .path) (hasSuffix \".woff2\" .path) (hasSuffix \".map\" .path) }}Static assets{{ else }}Other{{ end }}` | drop request_uri, path [$__range]))",
+              "queryType": "instant",
+              "legendFormat": "{{category}}"
+            }
+          ],
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true
+                }
+              }
+            },
+            {
+              "id": "sortBy",
+              "options": {
+                "sort": [
+                  {
+                    "field": "Value #A",
+                    "desc": true
+                  }
+                ]
+              }
+            },
+            {
+              "id": "rowsToFields",
+              "options": {}
+            }
+          ],
+          "options": {
+            "orientation": "horizontal",
+            "displayMode": "basic",
+            "namePlacement": "top",
+            "textMode": "value_and_name",
+            "valueMode": "text",
+            "sizing": "manual",
+            "minVizHeight": 24,
+            "maxVizHeight": 40,
+            "text": {
+              "titleSize": 13,
+              "valueSize": 16
+            },
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "showUnfilled": true
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "none",
+              "decimals": 0,
+              "displayName": "${__field.name}",
+              "color": {
+                "mode": "palette-classic-by-name"
+              },
+              "min": 0
+            },
+            "overrides": []
+          }
+        },
+        {
+          "id": 23,
+          "type": "table",
+          "title": "Top 10 User-Agents receiving 429",
+          "description": "Top self-reported User-Agent values among 429 responses in the selected range. A browser-like User-Agent does not identify a real browser or person, and it can be spoofed. Empty values are grouped as (missing). If the table shows \"maximum number of series (20000) reached\", more than 20,000 distinct values were seen in the selected range (itself a sign of a scan); narrow the time range or use the bounded category panels.",
+          "gridPos": {
+            "x": 12,
+            "y": 37,
+            "w": 12,
+            "h": 7
+          },
+          "datasource": {
+            "type": "loki",
+            "uid": "${lokiDatasource}"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "topk(10, sum by (user_agent) (count_over_time({job=\"coraza-waf\", container=\"waf\", application=~\"$application\"} |= \"\\\"handled request\\\"\" |= \"\\\"status\\\":429\" | json status=\"status\", user_agent=`request.headers[\"User-Agent\"][0]`, request_uri=\"request.uri\", client_ip=\"request.client_ip\" | __error__=\"\" | status=429 | request_uri != \"\" | client_ip=~`$client_ip` | label_format user_agent=`{{ if .user_agent }}{{ .user_agent }}{{ else }}(missing){{ end }}` [$__range])))",
+              "queryType": "instant"
+            }
+          ],
+          "transformations": [
+            {
+              "id": "labelsToFields",
+              "options": {
+                "mode": "columns"
+              }
+            },
+            {
+              "id": "merge",
+              "options": {}
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true
+                },
+                "indexByName": {
+                  "user_agent": 0,
+                  "Value": 1
+                },
+                "renameByName": {
+                  "user_agent": "User agent",
+                  "Value": "429 responses"
+                }
+              }
+            }
+          ],
+          "options": {
+            "showHeader": true,
+            "cellHeight": "sm",
+            "sortBy": [
+              {
+                "displayName": "429 responses",
+                "desc": true
+              }
+            ]
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "none",
+              "decimals": 0,
+              "noValue": "—"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byType",
+                  "options": "number"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "429 responses"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 140
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": 10,
+          "type": "logs",
+          "title": "Recent rate-limited requests (latest 100)",
+          "description": "Latest 100 Caddy rate-limiter rejections as access-log summaries, including the resolved client IP and Retry-After header. This is a sample: a burst can contain many more matching records than are displayed. Open the Raw JSON evidence row for the complete stored, redacted records.",
+          "gridPos": {
+            "x": 0,
+            "y": 44,
+            "w": 24,
+            "h": 8
+          },
+          "datasource": {
+            "type": "loki",
+            "uid": "${lokiDatasource}"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "{job=\"coraza-waf\", container=\"waf\", application=~\"$application\"} |= \"\\\"handled request\\\"\" |= \"\\\"status\\\":429\" | json status=\"status\", request_method=\"request.method\", request_uri=\"request.uri\", client_ip=\"request.client_ip\", rate_limit_zone=\"rate_limit_zone\", retry_after=`resp_headers[\"Retry-After\"][0]` | __error__=\"\" | status=429 | rate_limit_zone!=\"\" | client_ip=~`$client_ip` | line_format `{{.status}} {{.application}} | {{.request_method}} {{.request_uri}} | ip={{.client_ip}} zone={{.rate_limit_zone}} retry-after={{.retry_after | default \"-\"}}s`",
+              "queryType": "range",
+              "maxLines": 100
+            }
+          ],
+          "options": {
+            "showTime": true,
+            "showLabels": false,
+            "showLevel": false,
+            "showCommonLabels": false,
+            "wrapLogMessage": true,
+            "sortOrder": "Descending",
+            "prettifyLogMessage": false,
+            "enableLogDetails": true
+          }
+        },
+        {
+          "id": 11,
+          "type": "stat",
+          "title": "Identity drift — client_ip in pod CIDR",
+          "description": "Requests in the selected range resolving into the pod CIDR (probes excluded), not affected by the Client IP filter. Legitimate in-cluster Gateway clients appear here occasionally, so a single request turns it red; compare shorter ranges, and if the count keeps growing without a known internal client it means the trusted cilium_host peer changed, so per-client buckets are shared — re-run runbook Stage 0 and update trusted_proxies.",
+          "gridPos": {
+            "x": 0,
+            "y": 52,
+            "w": 8,
+            "h": 6
+          },
+          "datasource": {
+            "type": "loki",
+            "uid": "${lokiDatasource}"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(count_over_time({job=\"coraza-waf\", container=\"waf\", application=~\"$application\"} |= \"\\\"handled request\\\"\" != \"\\\"uri\\\":\\\"/waf-healthz\\\"\" |= \"\\\"client_ip\\\":\\\"10.42.\" | json request_uri=\"request.uri\", client_ip=\"request.client_ip\" | __error__=\"\" | request_uri != \"/waf-healthz\" | client_ip=~`10\\.42\\..*` [$__range])) or (0 * sum(count_over_time({job=\"coraza-waf\", container=\"waf\", application=~\"$application\"}[$__range])))",
+              "queryType": "instant"
+            }
+          ],
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "value",
+            "graphMode": "none"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "decimals": 0,
+              "min": 0,
+              "noValue": "No WAF logs",
+              "color": {
+                "mode": "thresholds"
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "gray",
+                    "value": null
+                  },
+                  {
+                    "color": "green",
+                    "value": 0
+                  },
+                  {
+                    "color": "red",
+                    "value": 1
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          }
+        },
+        {
+          "id": 12,
+          "type": "logs",
+          "title": "Pod-CIDR identity samples (latest 100)",
+          "description": "Access-log summaries whose resolved client_ip is in the pod CIDR: known in-cluster clients, or the trusted-peer fallback after a node change. Open the Raw JSON evidence row below for the complete stored, redacted records.",
+          "gridPos": {
+            "x": 8,
+            "y": 52,
+            "w": 16,
+            "h": 6
+          },
+          "datasource": {
+            "type": "loki",
+            "uid": "${lokiDatasource}"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "{job=\"coraza-waf\", container=\"waf\", application=~\"$application\"} |= \"\\\"handled request\\\"\" != \"\\\"uri\\\":\\\"/waf-healthz\\\"\" |= \"\\\"client_ip\\\":\\\"10.42.\" | json status=\"status\", request_method=\"request.method\", request_uri=\"request.uri\", client_ip=\"request.client_ip\", rate_limit_zone=\"rate_limit_zone\" | __error__=\"\" | request_uri != \"/waf-healthz\" | client_ip=~`10\\.42\\..*` | line_format `{{.status}} {{.application}} | {{.request_method}} {{.request_uri}} | ip={{.client_ip}} zone={{.rate_limit_zone | default \"-\"}}`",
+              "queryType": "range",
+              "maxLines": 100
+            }
+          ],
+          "options": {
+            "showTime": true,
+            "showLabels": false,
+            "showLevel": false,
+            "showCommonLabels": false,
+            "wrapLogMessage": true,
+            "sortOrder": "Descending",
+            "prettifyLogMessage": false,
+            "enableLogDetails": true
+          }
         }
-      ],
-      "options": {
-        "showTime": true,
-        "showLabels": false,
-        "showLevel": false,
-        "showCommonLabels": false,
-        "wrapLogMessage": true,
-        "sortOrder": "Descending",
-        "prettifyLogMessage": false,
-        "enableLogDetails": true
-      }
+      ]
     },
     {
       "id": 108,
@@ -1685,7 +1686,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 58,
+        "y": 30,
         "w": 24,
         "h": 1
       },
@@ -1697,7 +1698,7 @@
       "title": "Scope, coverage, and limits",
       "gridPos": {
         "x": 0,
-        "y": 59,
+        "y": 31,
         "w": 12,
         "h": 8
       },
@@ -1713,7 +1714,7 @@
       "description": "VictoriaMetrics scrape target for the Loki metrics endpoint. Not a guarantee that every log record was accepted.",
       "gridPos": {
         "x": 12,
-        "y": 59,
+        "y": 31,
         "w": 6,
         "h": 4
       },
@@ -1772,7 +1773,7 @@
       "description": "VictoriaMetrics scrape target for the Alloy metrics endpoint. Does not by itself prove logs are flowing.",
       "gridPos": {
         "x": 18,
-        "y": 59,
+        "y": 31,
         "w": 6,
         "h": 4
       },
@@ -1831,7 +1832,7 @@
       "description": "WAF container log lines per application in the last 5 minutes. Each WAF pod logs about 45 /waf-healthz probe records per 5 minutes (readiness every 10 s, liveness every 20 s), so a value below about 40, or a missing application, means that WAF is down or its log ingestion has stalled, not an idle site. Not affected by the filters.",
       "gridPos": {
         "x": 12,
-        "y": 63,
+        "y": 35,
         "w": 6,
         "h": 4
       },
@@ -1895,7 +1896,7 @@
       "description": "Caddy rate-limiter rejections in the last 5 minutes, all applications, from Alloy metrics. Zero means no rejections with request metrics available and Alloy up; no data means metrics are unavailable.",
       "gridPos": {
         "x": 18,
-        "y": 63,
+        "y": 35,
         "w": 6,
         "h": 4
       },
@@ -1956,7 +1957,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 67
+        "y": 39
       },
       "id": 109,
       "panels": [
@@ -2219,7 +2220,7 @@
       "collapsed": true,
       "gridPos": {
         "x": 0,
-        "y": 68,
+        "y": 40,
         "w": 24,
         "h": 1
       },

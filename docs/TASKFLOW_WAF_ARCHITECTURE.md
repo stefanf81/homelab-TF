@@ -731,13 +731,14 @@ and also honor the Client IP filter. Layout:
   rejections by source (Coraza blocks vs limiter vs upstream 429s), and rate-limit
   rejections by zone (`<application> / <zone>`, including unexpected zones), plus
   per-workload container restarts in `taskflow` (kube-state-metrics).
-- **Client and request tables**: top-10 paths, client IPs, and hosts receiving 429
+- **Client and request tables** (collapsed by default: its eight panels scan Loki
+  over the whole range, so they run only when the row is expanded): top-10 paths, client IPs, and hosts receiving 429
   (ranked subsets — ties can hide most entries), bounded 429 path categories
   (Archive/backup, Config/source-control, Script endpoints, API routes, Static
   assets, Other), and top-10 User-Agents (self-reported; missing values group as
   `(missing)`). Clicking a client IP opens the Access Logs or WAF dashboard
   filtered to that IP and the current time range, or an AbuseIPDB lookup.
-- It also carries an "Identity drift — client_ip in pod CIDR" stat: known internal
+- That row also carries an "Identity drift — client_ip in pod CIDR" stat: known internal
   clients can contribute; sustained unexpected values warrant checking the trusted
   `cilium_host` peer and re-running runbook Stage 0.
 - A collapsed Raw JSON evidence row contains separate limiter-rejection and

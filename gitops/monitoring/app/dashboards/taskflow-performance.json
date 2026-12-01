@@ -555,12 +555,12 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max(sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"taskflow\",pod=~\"taskflow-backend-.*\",container=\"backend\",metrics_path=\"/metrics/cadvisor\"}[$__rate_interval])) / sum by (pod) (kube_pod_container_resource_requests{namespace=\"taskflow\",pod=~\"taskflow-backend-.*\",container=\"backend\",resource=\"cpu\",unit=\"core\"}))",
+          "expr": "max(sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"taskflow\",pod=~\"taskflow-backend-.*\",container=\"backend\",metrics_path=\"/metrics/cadvisor\"}[$__rate_interval])) / sum by (pod) (max by (namespace, pod, container) (kube_pod_container_resource_requests{namespace=\"taskflow\",pod=~\"taskflow-backend-.*\",container=\"backend\",resource=\"cpu\",unit=\"core\"})))",
           "legendFormat": "CPU / request"
         },
         {
           "refId": "B",
-          "expr": "max(sum by (pod) (container_memory_working_set_bytes{namespace=\"taskflow\",pod=~\"taskflow-backend-.*\",container=\"backend\",metrics_path=\"/metrics/cadvisor\"}) / sum by (pod) (kube_pod_container_resource_limits{namespace=\"taskflow\",pod=~\"taskflow-backend-.*\",container=\"backend\",resource=\"memory\",unit=\"byte\"}))",
+          "expr": "max(sum by (pod) (container_memory_working_set_bytes{namespace=\"taskflow\",pod=~\"taskflow-backend-.*\",container=\"backend\",metrics_path=\"/metrics/cadvisor\"}) / sum by (pod) (max by (namespace, pod, container) (kube_pod_container_resource_limits{namespace=\"taskflow\",pod=~\"taskflow-backend-.*\",container=\"backend\",resource=\"memory\",unit=\"byte\"})))",
           "legendFormat": "memory / limit"
         }
       ],
