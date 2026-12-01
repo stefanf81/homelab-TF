@@ -1277,7 +1277,7 @@
           "id": 15,
           "type": "bargauge",
           "title": "Audit records containing each paranoia level",
-          "description": "Counts audit records whose matched rules carry each CRS paranoia-level tag over the selected range (tags are read from Coraza's rule messages only, so client-supplied text cannot add to them). A record can count at several levels; do not add these counts together. An absent count becomes zero only if WAF logs arrived in the 5 minutes ending at the selected range's end; otherwise that level has no data. Historical nonzero counts remain visible.",
+          "description": "Counts audit records whose matched rules carry each CRS paranoia-level tag over the selected range (tags are read from Coraza's rule messages only, so client-supplied text cannot add to them). A record can count at several levels; do not add these counts together. An absent count becomes zero when the WAF wrote any log line in the selected range; otherwise that level has no data. Historical nonzero counts remain visible.",
           "gridPos": {
             "x": 0,
             "y": 39,
@@ -1291,25 +1291,25 @@
           "targets": [
             {
               "refId": "A",
-              "expr": "sum(count_over_time({job=\"coraza-waf\", application=~\"$application\"} |= \"},\\\"messages\\\":[{\" | json client_ip=\"transaction.client_ip\" | __error__=\"\" | client_ip=~`$client_ip` |~ `\\},\"messages\":\\[\\{.*\\[tag \\\\\"paranoia-level/1\\\\\"\\]` [$__range])) or (0 * sum(count_over_time({job=\"coraza-waf\", container=\"waf\", application=~\"$application\"}[5m])))",
+              "expr": "sum(count_over_time({job=\"coraza-waf\", application=~\"$application\"} |= \"},\\\"messages\\\":[{\" | json client_ip=\"transaction.client_ip\" | __error__=\"\" | client_ip=~`$client_ip` |~ `\\},\"messages\":\\[\\{.*\\[tag \\\\\"paranoia-level/1\\\\\"\\]` [$__range])) or (0 * sum(count_over_time({job=\"coraza-waf\", container=\"waf\", application=~\"$application\"}[$__range])))",
               "legendFormat": "PL 1 (Standard)",
               "queryType": "instant"
             },
             {
               "refId": "B",
-              "expr": "sum(count_over_time({job=\"coraza-waf\", application=~\"$application\"} |= \"},\\\"messages\\\":[{\" | json client_ip=\"transaction.client_ip\" | __error__=\"\" | client_ip=~`$client_ip` |~ `\\},\"messages\":\\[\\{.*\\[tag \\\\\"paranoia-level/2\\\\\"\\]` [$__range])) or (0 * sum(count_over_time({job=\"coraza-waf\", container=\"waf\", application=~\"$application\"}[5m])))",
+              "expr": "sum(count_over_time({job=\"coraza-waf\", application=~\"$application\"} |= \"},\\\"messages\\\":[{\" | json client_ip=\"transaction.client_ip\" | __error__=\"\" | client_ip=~`$client_ip` |~ `\\},\"messages\":\\[\\{.*\\[tag \\\\\"paranoia-level/2\\\\\"\\]` [$__range])) or (0 * sum(count_over_time({job=\"coraza-waf\", container=\"waf\", application=~\"$application\"}[$__range])))",
               "legendFormat": "PL 2 (Elevated)",
               "queryType": "instant"
             },
             {
               "refId": "C",
-              "expr": "sum(count_over_time({job=\"coraza-waf\", application=~\"$application\"} |= \"},\\\"messages\\\":[{\" | json client_ip=\"transaction.client_ip\" | __error__=\"\" | client_ip=~`$client_ip` |~ `\\},\"messages\":\\[\\{.*\\[tag \\\\\"paranoia-level/3\\\\\"\\]` [$__range])) or (0 * sum(count_over_time({job=\"coraza-waf\", container=\"waf\", application=~\"$application\"}[5m])))",
+              "expr": "sum(count_over_time({job=\"coraza-waf\", application=~\"$application\"} |= \"},\\\"messages\\\":[{\" | json client_ip=\"transaction.client_ip\" | __error__=\"\" | client_ip=~`$client_ip` |~ `\\},\"messages\":\\[\\{.*\\[tag \\\\\"paranoia-level/3\\\\\"\\]` [$__range])) or (0 * sum(count_over_time({job=\"coraza-waf\", container=\"waf\", application=~\"$application\"}[$__range])))",
               "legendFormat": "PL 3 (High)",
               "queryType": "instant"
             },
             {
               "refId": "D",
-              "expr": "sum(count_over_time({job=\"coraza-waf\", application=~\"$application\"} |= \"},\\\"messages\\\":[{\" | json client_ip=\"transaction.client_ip\" | __error__=\"\" | client_ip=~`$client_ip` |~ `\\},\"messages\":\\[\\{.*\\[tag \\\\\"paranoia-level/4\\\\\"\\]` [$__range])) or (0 * sum(count_over_time({job=\"coraza-waf\", container=\"waf\", application=~\"$application\"}[5m])))",
+              "expr": "sum(count_over_time({job=\"coraza-waf\", application=~\"$application\"} |= \"},\\\"messages\\\":[{\" | json client_ip=\"transaction.client_ip\" | __error__=\"\" | client_ip=~`$client_ip` |~ `\\},\"messages\":\\[\\{.*\\[tag \\\\\"paranoia-level/4\\\\\"\\]` [$__range])) or (0 * sum(count_over_time({job=\"coraza-waf\", container=\"waf\", application=~\"$application\"}[$__range])))",
               "legendFormat": "PL 4 (Extreme)",
               "queryType": "instant"
             }
@@ -2100,7 +2100,7 @@
                   },
                   {
                     "color": "red",
-                    "value": 0.000001
+                    "value": 1e-06
                   }
                 ]
               }

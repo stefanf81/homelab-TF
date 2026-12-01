@@ -2263,7 +2263,7 @@
     }
   ],
   "preload": false,
-  "refresh": "30s",
+  "refresh": "1m",
   "schemaVersion": 40,
   "tags": [
     "falco",

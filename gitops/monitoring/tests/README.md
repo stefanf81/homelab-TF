@@ -17,6 +17,23 @@ ruby gitops/monitoring/tests/validate-dashboard-versions.rb
 ruby gitops/monitoring/tests/validate-dashboard-versions-test.rb
 ```
 
+Every dashboard query (panels, collapsed rows, annotations, `label_values()` selectors) is parsed
+offline by `query-parse/` with the parser modules the cluster runs: Loki's LogQL parser (`go.mod`
+pins the deployed Loki, v3.7.10) and VictoriaMetrics' MetricsQL parser (v0.87.6, the version
+VictoriaMetrics v1.157.0 builds with, so `increase_pure` and `topk_max` are accepted where PromQL
+would reject them). It needs Go and module downloads, not Docker or a cluster:
+
+```sh
+(cd gitops/monitoring/tests/query-parse && go test ./... && go run . ../../*/dashboards/*.json)
+```
+
+Grafana variables are replaced first (`$__range` 6h, `$__interval` 5m, `$__rate_interval` 2m,
+dashboard variables `.*`). `go test` also feeds known-invalid queries, which must fail.
+`validate-configs.sh` runs it and fails when the pinned Loki module's major.minor differs from
+the deployed release (patch drift is only reported). Renovate does not bump this `go.mod`: on a
+Loki minor upgrade, update the `require` and re-copy the `replace` lines from that Loki tag's
+`go.mod` (Go does not apply a dependency's replaces).
+
 `validate-dashboard-versions.rb` needs network access but no Docker or cluster. It finds the
 upstream versions the dashboard docs name (`SOURCE.md`, panel descriptions and text panels, this
 README), written as `<Component> vX.Y.Z` with an optional `(chart A.B.C`, and fails

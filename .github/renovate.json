@@ -291,6 +291,12 @@
       "enabled": false
     },
     {
+      "description": "The dashboard query parser (gitops/monitoring/tests/query-parse) must use the deployed Loki's major.minor and Loki's own replace lines, which a plain go.mod bump does not update; validate-configs.sh fails on a minor mismatch. Bump it by hand with each Loki minor upgrade. metricsql follows the VictoriaMetrics release (v1.157.0 pins v0.87.6).",
+      "matchManagers": ["gomod"],
+      "matchFileNames": ["gitops/monitoring/tests/query-parse/go.mod"],
+      "enabled": false
+    },
+    {
       "description": "Pin every GitHub Action to a commit digest with a '# vX.Y.Z' comment: a tag can be moved to other code (76 of 77 aquasecurity/trivy-action tags were force-pushed to malicious commits in March 2026). zizmor's unpinned-uses audit (validate-workflows.yaml) fails on a tag ref.",
       "matchManagers": [
         "github-actions"

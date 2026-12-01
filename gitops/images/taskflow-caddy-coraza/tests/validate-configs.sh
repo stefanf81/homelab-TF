@@ -11,7 +11,7 @@
 # Without IMAGE each WAF config is validated with the image its own Deployment
 # pins.
 #
-# Requires: docker, helm, ruby, python3, and kubectl (with embedded Kustomize).
+# Requires: docker, go, helm, ruby, python3, and kubectl (with embedded Kustomize).
 
 set -euo pipefail
 
@@ -22,7 +22,7 @@ WAF_DIR="$REPO_ROOT/gitops/apps/taskflow"
 LOKI_RELEASE="$REPO_ROOT/gitops/monitoring/logging/loki-release.yaml"
 LOKI_REPOSITORIES="$REPO_ROOT/gitops/monitoring/logging/repositories.yaml"
 
-for tool in docker helm ruby python3 kubectl; do
+for tool in docker go helm ruby python3 kubectl; do
   command -v "$tool" >/dev/null 2>&1 || {
     echo "required tool not found: $tool" >&2
     exit 1
@@ -66,6 +66,28 @@ export EXPECTED_LOKI_VERSION
 LOKI_IMAGE="${LOKI_IMAGE:-grafana/loki:$EXPECTED_LOKI_VERSION}"
 # Even an overridden/digest-pinned image must report the deployed version.
 # ALLOW_LOKI_VERSION_MISMATCH=1 explicitly permits migration testing.
+
+# Offline parse of every dashboard query with the Loki and MetricsQL parser
+# modules pinned in query-parse/go.mod (no Docker or cluster). The Loki module
+# must match the deployed release's major.minor; patch drift is reported only,
+# as for the dashboard version mentions.
+echo "== parsing dashboard queries with the pinned LogQL and MetricsQL parsers"
+(
+  cd "$MON_TESTS/query-parse"
+  go test ./...
+  parser_loki="$(go run . -print-versions | awk '$1 == "loki" { sub(/^v/, "", $2); print $2 }')"
+  if [[ "${parser_loki%.*}" != "${EXPECTED_LOKI_VERSION%.*}" ]]; then
+    if [[ "${ALLOW_LOKI_VERSION_MISMATCH:-}" == "1" ]]; then
+      echo "  WARN query-parse uses Loki $parser_loki, deployed is $EXPECTED_LOKI_VERSION (ALLOW_LOKI_VERSION_MISMATCH=1)"
+    else
+      echo "query-parse/go.mod pins Loki $parser_loki, but $EXPECTED_LOKI_VERSION is deployed; update the require and the replace lines copied from Loki's go.mod" >&2
+      exit 1
+    fi
+  elif [[ "$parser_loki" != "$EXPECTED_LOKI_VERSION" ]]; then
+    echo "  note: query-parse uses Loki $parser_loki, deployed is $EXPECTED_LOKI_VERSION (patch drift allowed)"
+  fi
+  go run . "${DASHBOARDS[@]}"
+)
 
 cm_key() { # <file> <key>
   ruby -ryaml -e '

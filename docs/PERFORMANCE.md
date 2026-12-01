@@ -116,7 +116,10 @@ disks with `backup=0`: VM backups exclude this data (backups are REL-02 in the b
   `instant_metric_query_split_align` caches their hourly splits (own 50 MB embedded cache), so
   Blocked Sources (8 such queries over 24h, every minute) and Rate Limits (9 over 6h, every
   5 minutes) no longer re-scan the whole range on each refresh. Rate Limits also opens with
-  its *Client and request tables* row (eight Loki scans) collapsed.
+  its *Client and request tables* row (eight Loki scans) collapsed. The WAF paranoia-level
+  bar gauge's zero fallback spans the selected range (it was 5 minutes, which kept Loki from
+  splitting and caching the whole query); Hubble opens with its *HTTP* and *DNS* rows collapsed
+  and Falco refreshes every minute.
 - **Dashboards read Alloy-derived counters** for the WAF and Rate Limits overviews instead of
   scanning Loki: data read per open at 6h fell from 949 to 89 MB and from 2,108 to 516 MB.
 - **Kyverno** runs only the admission and reports controllers (PERF-11).
