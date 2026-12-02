@@ -8,7 +8,7 @@ spec:
   chart:
     spec:
       chart: victoria-metrics-k8s-stack
-      version: 0.99.0
+      version: 0.99.1
       sourceRef:
         kind: HelmRepository
         name: victoriametrics
@@ -247,9 +247,12 @@ spec:
 
     victoria-metrics-operator:
       image:
-        # Keep the image aligned with the operator chart bundled by stack 0.99.0
+        # Keep the image aligned with the operator chart bundled by stack 0.99.1
         # (chart 0.68.2 => operator v0.75.2). Flux applies any new CRDs via
         # `upgrade.crds: CreateReplace`. Pods roll once on this bump.
+        # Hold v0.76.0 until a stack release bundles operator chart 0.69.x: it
+        # needs the new VMEstimator CRD and RBAC, which chart 0.68.x lacks, and
+        # exits at startup without them.
         # renovate: datasource=docker depName=victoriametrics/operator
         tag: v0.75.2
       resources:
