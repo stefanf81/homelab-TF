@@ -355,11 +355,19 @@ run_suite() { # waf
     [ "$(json_field "$r" status)" = 403 ] || fail "$waf: PATCH was not blocked: $(json_field "$r" status)"
 
     say "$waf: authentication zone"
-    # 4 requests: above the authentication zone (3) but below the api zone (5),
-    # so a 429 here can only come from the authentication zone and its match.
+    # Read-only calls (GET /csrf, GET /me on every page load) are not billed to
+    # the authentication zone, only to the api zone. If this GET were counted,
+    # one of the 3 authentication events below would be gone and 2 POSTs would
+    # be refused instead of 1.
+    r="$(req "$ca3" "http://$envoy:8080/api/v1/auth/me")"
+    [ "$(json_field "$r" status)" = 200 ] \
+      || fail "$waf: GET /api/v1/auth/me was not let through: $r"
+    # 4 POSTs: above the authentication zone (3) but, with the GET above, still
+    # within the api zone (5), so a 429 here can only come from the
+    # authentication zone and its match.
     local a_allowed=0 a_denied=0
     for i in $(seq 1 4); do
-      r="$(req "$ca3" "http://$envoy:8080/api/v1/auth/test?i=$i")"
+      r="$(req "$ca3" -X POST "http://$envoy:8080/api/v1/auth/test?i=$i")"
       status="$(json_field "$r" status)"
       case "$status" in
         200) a_allowed=$((a_allowed + 1)) ;;
@@ -369,7 +377,7 @@ run_suite() { # waf
     done
     printf 'auth allowed=%s denied=%s\n' "$a_allowed" "$a_denied"
     [ "$a_allowed" -eq 3 ] && [ "$a_denied" -eq 1 ] \
-      || fail "$waf: authentication zone did not limit /api/v1/auth/* to 3 (allowed=$a_allowed denied=$a_denied)"
+      || fail "$waf: authentication zone did not limit POST /api/v1/auth/* to 3 (allowed=$a_allowed denied=$a_denied)"
     local auth_logs
     auth_logs="$(docker logs "$caddy" 2>&1)"
     case "$auth_logs" in

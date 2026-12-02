@@ -6,7 +6,7 @@
 - `taskflow-backend-waf` receives `www.jokelab.dev/api` traffic.
 - Both WAFs use Caddy `2.11.9`, Coraza Caddy `v2.6.2`, OWASP CRS, and `caddy-ratelimit` (single container, no sidecars).
 - Both WAFs run with `SecRuleEngine On` and paranoia level 2.
-- Per-client HTTP rate limiting (enabled 2026-09-26): frontend `general` 180/min, backend `api` 300/min, backend `authentication` (`/api/v1/auth/*`) 20/min, key `{client_ip}`, IPv6 grouped per `/64` (429 + `Retry-After` when exceeded).
+- Per-client HTTP rate limiting (enabled 2026-09-26): frontend `general` 180/min, backend `api` 300/min, backend `authentication` (`/api/v1/auth/*` except `GET`/`HEAD`/`OPTIONS`) 20/min, key `{client_ip}`, IPv6 grouped per `/64` (429 + `Retry-After` when exceeded).
 - Coraza audit JSON goes straight to stdout; Alloy redacts credential headers, sensitive query values and the matched data of credential variables at ingest (what is and is not covered: `docs/TASKFLOW_WAF_ARCHITECTURE.md`, "Redaction and line size").
 - Loki runs as one monolithic replica in `monitoring` with 30-day retention.
 - Alloy collects WAF logs plus all other Taskflow workload logs and the pod logs of the cluster's own components (`job="cluster-platform"`, see `docs/ARCHITECTURE.md`) and sends them to Loki.
@@ -186,9 +186,12 @@ Zones (see `gitops/apps/taskflow/*-waf.yaml`, `rate-limit.conf` key):
 |-----|------|-------|-------|--------|-----|
 | `taskflow-frontend-waf` | `general` | (all) | 180 | 60s | `{client_ip}` (IPv6 `/64`) |
 | `taskflow-backend-waf` | `api` | (all) | 300 | 60s | `{client_ip}` (IPv6 `/64`) |
-| `taskflow-backend-waf` | `authentication` | `/api/v1/auth/*` | 20 | 60s | `{client_ip}` (IPv6 `/64`) |
+| `taskflow-backend-waf` | `authentication` | `/api/v1/auth/*`, not `GET`/`HEAD`/`OPTIONS` | 20 | 60s | `{client_ip}` (IPv6 `/64`) |
 
 Every matching zone is enforced, so a login request is limited by both `authentication` (20/min) and `api` (300/min): the tighter one wins.
+Only the state-changing auth calls (login, register, refresh, logout) count against `authentication`, matching the backend's own auth bucket.
+The web app fetches `GET /api/v1/auth/csrf` and `GET /api/v1/auth/me` on every page load; billed to `authentication`, about ten page loads a minute
+from one shared address (office, shop Wi-Fi, carrier NAT) refused logins for everyone behind it. They count against `api` only.
 
 ### Prerequisite — Cloudflare settings
 
@@ -302,7 +305,7 @@ sum by (rate_limit_zone) (
     | msg="handled request" | status=429 | rate_limit_zone=~".+" [5m]))
 ```
 
-Then confirm that a second client is unaffected, that `/api/v1/auth/*` is held
+Then confirm that a second client is unaffected, that `POST /api/v1/auth/*` is held
 to the tighter `authentication` budget (429 with `rate_limit_zone=authentication`),
 and that `403` Coraza blocks still occur (`is_interrupted:true` audit records).
 

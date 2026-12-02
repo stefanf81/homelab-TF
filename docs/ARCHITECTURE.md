@@ -267,7 +267,7 @@ VictoriaMetrics TSDB ──▶ 8Gi Proxmox CSI PVC
 | Image | `redis:8.10.3-alpine` |
 | Replicas | 1 |
 | Storage | emptyDir (ephemeral, no persistence) |
-| Memory Guard | `--maxmemory 64mb`, `allkeys-lru`, lazyfree eviction, 10 samples |
+| Memory Guard | `--maxmemory 64mb`, `noeviction` (the app's requirement: a full Redis rejects writes and the backend falls back per JVM instead of losing `revoked:*`, `rate_limit:*` or `login_failures:*` keys) |
 | Resources | CPU: 50m request, no limit; Memory: 128 MiB (request = limit) |
 
 ### 5.6 Jaeger Deployment (`gitops/apps/taskflow/jaeger.yaml`)

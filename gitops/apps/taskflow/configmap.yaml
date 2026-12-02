@@ -48,13 +48,8 @@ data:
   # booking window and review eligibility. The backend defaults to UTC.
   APP_SHOP_TIME_ZONE: "Europe/Brussels"
   # --- HTTP server tuning (prod) ---------------------------------------------
-  # Response compression: shrink /api JSON (and other text) payloads over the wire.
-  # 1 KiB floor avoids wasting CPU on tiny responses; explicit mime list keeps the
-  # default text/* + application/json behaviours without compressing already-binary
-  # or already-compressed content.
-  SERVER_COMPRESSION_ENABLED: "true"
-  SERVER_COMPRESSION_MIN_RESPONSE_SIZE: "1024"
-  SERVER_COMPRESSION_MIME_TYPES: "application/json,application/xml,text/plain,text/html,text/css,application/javascript,application/x-javascript"
+  # Response compression is left to the image's prod profile (on, 1 KiB floor,
+  # JSON/XML/text/html/text/plain); the backend serves no CSS or JavaScript.
   # Upstream keep-alive (backend WAF -> backend): keep idle HTTP/1.1 connections
   # open so the Caddy hop reuses sockets instead of re-handshaking per request.
   # keep-alive-timeout=60s holds idle sockets (the WAF's Caddy keepalive is 50s, so it

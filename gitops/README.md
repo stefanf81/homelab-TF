@@ -85,7 +85,7 @@ This folder represents your **TaskFlow** application (Angular 22, Spring Boot 4.
 * **`backend-waf.yaml` / `frontend-waf.yaml`**: Put Caddy + Coraza CRS in front of the backend and frontend Services. The Gateway routes only to these WAF Services.
 * **`frontend.yaml`**: Configures the Angular 22 client packaged with Nginx, utilizing custom emptyDirs to secure a `readOnlyRootFilesystem`. Same Flux digest-pin behavior as the backend.
 * **`postgres-db.yaml` & `postgres-pvc.yaml`**: PostgreSQL, tuned for its 768Mi limit (settings and rationale in the manifest comments and `docs/ARCHITECTURE.md` §5.4), with `postgres-data` on the `proxmox-csi-db` StorageClass.
-* **`redis.yaml`**: The ephemeral cache (`emptyDir`, `allkeys-lru` under a `maxmemory` cap).
+* **`redis.yaml`**: The ephemeral cache, rate-limit and token-denylist store (`emptyDir`, `noeviction` under a `maxmemory` cap, as the app requires).
 * **`jaeger.yaml`**: Configures Jaeger All-in-One telemetry for OTLP trace collection.
 *   **`network-policy.yaml`**: Enforces strict network-level isolation (restricting PostgreSQL ingress to backend and `postgres-exporter`).
 *   **`default-deny.yaml`**: Default-deny ingress for the data tier (postgres, redis, jaeger) — flips the allow-by-default baseline so `restrict-*` policies actually enforce.

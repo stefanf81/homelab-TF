@@ -39,12 +39,21 @@ spec:
           image: redis:8.12.0-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483
           imagePullPolicy: IfNotPresent
           args:
-            # Cap memory to leave headroom for Redis overhead; evict LRU keys on pressure.
+            # Cap memory to leave headroom for Redis overhead.
             # used_memory peaked at 1.9 MB (2026-10-22), so 64mb is ~30x the working set.
             - "--maxmemory"
             - "64mb"
+            # Never evict, as taskflow-enterprise requires of the production Redis
+            # (docs/agents/infrastructure.md there; its compose file and
+            # ContainerConfigGuardTest enforce it). An evicting policy can drop the
+            # security keys: rate_limit:* and login_failures:* (resetting a throttle)
+            # and revoked:<jti> (the backend also keeps revocations in memory and in
+            # PostgreSQL, so a single replica still denies them). With noeviction a
+            # full Redis rejects writes with an OOM error instead, which every caller
+            # treats as "Redis failing" (ADR-018): caches skip the write, the limiters
+            # count per JVM, a revocation stays pending locally. No request fails.
             - "--maxmemory-policy"
-            - "allkeys-lru"
+            - "noeviction"
             # Explicitly disable RDB snapshots AND AOF: /data is an emptyDir, so
             # persistence would not survive a Pod replacement. Redis's compiled
             # defaults otherwise enable RDB (save 3600 1 / 300 100 / 60 10000) and
@@ -55,11 +64,6 @@ spec:
             - ""
             - "--appendonly"
             - "no"
-            # Evict in a background thread (no main-thread stall) and sample more keys for accuracy.
-            - "--lazyfree-lazy-eviction"
-            - "yes"
-            - "--maxmemory-samples"
-            - "10"
             # Keep the default single I/O thread: extra threads cost latency/throughput
             # on small CPU budgets with one shared Lettuce connection (BENCHMARKS.md §59).
             # Guard against client-connection memory blowup. Caps the combined output

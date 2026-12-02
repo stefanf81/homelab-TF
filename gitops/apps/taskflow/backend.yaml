@@ -274,11 +274,10 @@ spec:
     - name: http
       port: 8080
       targetPort: http
-      # Advertise HTTP/2 (h2c) to any L7 proxy that dials this Service directly. The
-      # public routes go through taskflow-backend-waf, whose Caddy upstream is pinned to
-      # HTTP/1.1, so this only matters if a route targets `backend` without the WAF. The
-      # backend itself enables server.http2.enabled=true (application.properties).
-      appProtocol: kubernetes.io/h2c
+      # No appProtocol: the backend speaks HTTP/1.1 only. taskflow-enterprise dropped
+      # server.http2.enabled (application.properties), so declaring kubernetes.io/h2c
+      # here would make any L7 proxy that honours it (Cilium with
+      # gatewayAPI.enableAppProtocol, a route straight to `backend`) fail to connect.
   selector:
     app: taskflow-backend
   type: ClusterIP

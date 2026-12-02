@@ -218,9 +218,17 @@ data:
         # Authentication endpoints get a tighter budget. Every matching zone is
         # enforced (not just the first), so a login attempt is limited to 20/min
         # even though it also matches the api zone above.
+        # Only the state-changing calls (login, register, refresh, logout) count,
+        # as in the backend's own auth bucket (RateLimiterConfig.isAuthBucket in
+        # taskflow-enterprise). The read-only GET /csrf and GET /me run on every
+        # page load of the web app: counted here, about ten page loads a minute
+        # from one shared address (office, shop Wi-Fi, carrier NAT) would lock
+        # everyone behind it out of logging in. They stay in the api zone.
+        # OPTIONS is left out too; the backend never rate-limits it.
         zone authentication {
             match {
                 path /api/v1/auth/*
+                not method GET HEAD OPTIONS
             }
             key         {client_ip}
             events      20
