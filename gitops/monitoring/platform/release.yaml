@@ -247,14 +247,16 @@ spec:
 
     victoria-metrics-operator:
       image:
-        # Keep the image aligned with the operator chart bundled by stack 0.99.1
-        # (chart 0.68.2 => operator v0.75.2). Flux applies any new CRDs via
-        # `upgrade.crds: CreateReplace`. Pods roll once on this bump.
-        # Hold v0.76.0 until a stack release bundles operator chart 0.69.x: it
-        # needs the new VMEstimator CRD and RBAC, which chart 0.68.x lacks, and
-        # exits at startup without them.
+        # Ahead of the operator chart bundled by stack 0.99.1 (chart 0.68.2 =>
+        # operator v0.75.2). Flux applies any new CRDs via `upgrade.crds:
+        # CreateReplace`, but chart 0.68.x ships no VMEstimator CRD or RBAC, which
+        # v0.76.0 needs for its VMEstimator controller (it exits at startup without
+        # them), so that controller is disabled in extraArgs below. CRD fields added
+        # in v0.76.0 stay unavailable until the CRDs come from chart 0.69.x. Once a
+        # stack release bundles operator chart 0.69.x, drop the
+        # disableReconcileFor flag. Pods roll once on this bump.
         # renovate: datasource=docker depName=victoriametrics/operator
-        tag: v0.75.2
+        tag: v0.76.0
       resources:
         requests:
           cpu: 50m
@@ -271,6 +273,8 @@ spec:
       # nulled: Helm merges it in from the chart default otherwise.
       extraArgs:
         leader-elect: "false"
+        # See the image comment above: no VMEstimator CRD/RBAC from chart 0.68.x.
+        controller.disableReconcileFor: VMEstimator
       strategy:
         type: Recreate
         rollingUpdate: null
