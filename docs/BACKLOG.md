@@ -57,7 +57,6 @@ Git cannot show).
 | CIL-04 | Cilium operator dashboard | Open (low) | Agent and Hubble dashboards are vendored; the operator one is not | `gitops/monitoring/app/dashboards/` |
 | LB-01 | Dedicated pool (or `serviceSelector`) for the Gateway IP `192.168.50.201` | Open | It sits inside the shared `.200–.250` pool | `gitops/infrastructure/configs/cilium/ippool.yaml` |
 | NET-01 | Cloudflare Smart Tiered Cache | Open | Dashboard setting, not in Git | — |
-| NET-02 | `SERVER_TOMCAT_MAX_KEEP_ALIVE_REQUESTS` 100 → 1000 | Open (optional) | — | `gitops/apps/taskflow/configmap.yaml` |
 
 ## Platform and IaC
 

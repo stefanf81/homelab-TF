@@ -57,9 +57,9 @@ data:
   SERVER_COMPRESSION_MIME_TYPES: "application/json,application/xml,text/plain,text/html,text/css,application/javascript,application/x-javascript"
   # Upstream keep-alive (backend WAF -> backend): keep idle HTTP/1.1 connections
   # open so the Caddy hop reuses sockets instead of re-handshaking per request.
-  # keep-alive-timeout=60s holds idle sockets; max-keep-alive-requests caps reuse per
-  # socket (100 is a sane cap that still amortizes TCP+TLS-less handshake cost);
-  # connection-timeout=5s bounds how long a socket may stay half-open.
+  # keep-alive-timeout=60s holds idle sockets (the WAF's Caddy keepalive is 50s, so it
+  # closes them first); connection-timeout=5s bounds how long a socket may stay half-open.
+  # Requests per socket are left at the image default (10000, application.properties):
+  # Tomcat's stock 100 made the proxy hop reconnect every 100 requests.
   SERVER_TOMCAT_KEEP_ALIVE_TIMEOUT: "60000"
-  SERVER_TOMCAT_MAX_KEEP_ALIVE_REQUESTS: "100"
   SERVER_TOMCAT_CONNECTION_TIMEOUT: "5000"
