@@ -24,7 +24,7 @@ on:
 
 # renovate: datasource=github-releases depName=aquasecurity/trivy
 env:
-  TRIVY_VERSION: v0.76.2
+  TRIVY_VERSION: v0.77.0
 
 # Pull requests cancel superseded runs; a publication from main is never
 # cancelled halfway (the image would be pushed but not signed or tagged).

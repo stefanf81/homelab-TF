@@ -60,7 +60,7 @@ cache-mode: none
 
 env:
   # renovate: datasource=github-releases depName=aquasecurity/trivy
-  TRIVY_VERSION: v0.76.2
+  TRIVY_VERSION: v0.77.0
   SCAN_PREDICATE: https://cosign.sigstore.dev/attestation/vuln/v1
   OIDC_ISSUER: https://token.actions.githubusercontent.com
 
