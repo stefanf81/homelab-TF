@@ -7,6 +7,10 @@ IDs are the `reports/REMEDIATION_PLAN_2026-10.md` IDs where one exists.
 
 When an item lands, delete its row (or move a decision to the last table) in the same commit.
 
+SEC-22 to SEC-29 and PERF-14 were added by the configuration review of 2026-12-07 (a static
+read of the repository without cluster access; the evidence for each was re-checked in the
+code that day). They have no entry in `reports/`.
+
 Status: **Open**, **Partial** (the row says what remains), **Verify** (live-node state that
 Git cannot show).
 
@@ -44,6 +48,14 @@ Git cannot show).
 | SEC-19 | Secrets outside Git (ESO + a vault), SOPS for bootstrap only | Open (long-term) | — | — |
 | SEC-20 | Leftover hardening | Open | Jaeger has a writable root; Alloy runs as root with a hostPath; cloudflare-ddns uses the deprecated `CF_API_TOKEN`; `flux-system` has no PSA labels | `gitops/apps/taskflow/jaeger.yaml`, `gitops/monitoring/logging/alloy-release.yaml` |
 | SEC-21 | WAF false positives on free text (blocking PL2, empty exclusion files) | Open | Six legitimate requests are blocked today and pinned as known false positives in `tests/benign-corpus.py` (review comments, catalog name/description, time-off reason, a service name with `&` and parentheses). Check Loki for those rule IDs on `application="taskflow-backend"`, then request-scoped exclusions per field, or PL1 blocking with `detection_paranoia_level=2` while tuning; flip each case to `PASS` with its exclusion | `gitops/apps/taskflow/backend-waf.yaml`, `gitops/images/taskflow-caddy-coraza/tests/benign-corpus.py` |
+| SEC-22 | Client IP may be spoofable through a Cloudflare Worker | Verify | Both WAFs skip every Cloudflare range when walking `X-Forwarded-For`, and a Worker in any Cloudflare account sends from those ranges. If Cloudflare passes a Worker-set `X-Forwarded-For` through, the per-IP rate limits (including the auth limit) can be bypassed. Test with one request from a Worker in another account. If it works: a Cloudflare WAF rule on `cf.worker.upstream_zone`, or `CF-Connecting-IP` once the tunnel (SEC-01) is the only path | `gitops/apps/taskflow/backend-waf.yaml`, `frontend-waf.yaml` (`trusted_proxies`) |
+| SEC-23 | Admin UIs on the public Gateway without WAF or rate limit; Grafana basic auth | Open | Grafana, Hubble UI and Policy Reporter are routed straight from the internet-facing Gateway (the last two behind oauth2-proxy, none behind the Coraza WAF). Decide: LAN/VPN-only Gateway or Cloudflare Access. Independently set Grafana `auth.basic.enabled: false`: only the login form is disabled, so the local admin (`grafana-admin` Secret) still answers HTTP basic auth | `gitops/monitoring/platform/routes.yaml`, `gitops/monitoring/platform/release.yaml`, `gitops/platform/hubble-ui/route.yaml`, `gitops/platform/policy-reporter/route.yaml` |
+| SEC-24 | No host firewall on the node | Open | API server 6443, kubelet 10250, SSH and the unauthenticated node-exporter and Cilium/Envoy metrics ports are open to the whole LAN. Cilium `hostFirewall` with a node-scoped policy (stage in audit mode), or nftables rules in the cloud-init snippet plus the same step on the running node | `gitops/infrastructure/controllers/cilium/release.yaml`, `modules/proxmox/main.tf` |
+| SEC-25 | Redis password in argv | Open (low) | `--requirepass $(REDIS_PASSWORD)` is visible in `/proc/<pid>/cmdline` and in any Falco event that prints the command line. Mount a config or ACL file from the Secret instead | `gitops/apps/taskflow/redis.yaml` |
+| SEC-26 | L2 announcements for Service `externalIPs` | Open (low) | `externalIPs: true` lets any Service that sets `externalIPs` claim a LAN address by ARP; no manifest in the repo uses `externalIPs`. Set it to `false` | `gitops/infrastructure/configs/cilium/l2announcement-policy.yaml` |
+| SEC-27 | Network policies wider than the vmagent-only pattern | Open (low) | (1) every `monitoring` pod reaches every other, so internet-facing Grafana can call the unauthenticated VMSingle and Loki admin/delete APIs; (2) Loki :3100 is open to the whole `abuseipdb` namespace, not the sync pod; (3) the `abuseipdb` scrape rule admits the whole `monitoring` namespace, not vmagent; (4) the ACME solver's :8089 accepts any source; (5) Falco egress is still open and its comment still gives falcoctl downloads as the reason, although falcoctl is off | `gitops/monitoring/platform/network-policies.yaml`, `gitops/platform/abuseipdb/network-policy.yaml`, `gitops/apps/taskflow/namespace-default-deny.yaml`, `gitops/infrastructure/controllers/falco/network-policy.yaml` |
+| SEC-28 | Backend WAF proxies every path | Open (low) | The Caddyfile has no path matcher, so `/actuator` and anything else outside `/api` is kept off the internet only by the HTTPRoute's `/api` prefix match, CRS and the backend's own checks. Answer 404 in Caddy for everything outside `/api/*` | `gitops/apps/taskflow/backend-waf.yaml`, `gitops/apps/taskflow/httproute.yaml` |
+| SEC-29 | k3s token in plaintext in the cloud-init snippet | Open (low) | The snippet with `token:` stays on the Proxmox `local` datastore after bootstrap (the same token is in local state, IAC-01). Restrict or remove the snippet after first boot, or rotate the token once the node is up | `modules/proxmox/main.tf` |
 
 ## Performance and networking
 
@@ -52,6 +64,7 @@ Git cannot show).
 | PERF-07 | JVM flags | Partial | `-XX:+UseCompactObjectHeaders` (needs the backend image's AOT cache retrained); `/tmp` emptyDir unbounded | `gitops/apps/taskflow/backend.yaml` |
 | PERF-10 | Logging pipeline | Partial | Optional: Alloy DaemonSet reading files instead of API log streaming; VictoriaLogs | `gitops/monitoring/logging/alloy-release.yaml` |
 | PERF-13 | `GOMEMLIMIT` on `abuseipdb-sync` | Open (low) | WAFs and Jaeger have it | `gitops/platform/abuseipdb/deployment.yaml` |
+| PERF-14 | Loki memory after the embedded results caches | Verify | The recorded 231Mi peak (2026-10-15) predates the two embedded caches (up to 150 MB between them); the limit is 512Mi and the chart sets `GOMEMLIMIT=435MiB`. Once the caches have been warm for two weeks, read `max_over_time(container_memory_working_set_bytes{namespace="monitoring",container="loki"}[14d])` and raise the limit or shrink the caches if the peak is near 435Mi | `gitops/monitoring/logging/loki-release.yaml` |
 | CIL-01 | Cilium native routing (`routingMode: native`, `autoDirectNodeRoutes`) | Open | Planned window; re-check the `cilium_host` address the WAFs trust afterwards. Procedure: `reports/CILIUM_REVIEW_2026-10.md` §4.2 | `gitops/infrastructure/controllers/cilium/release.yaml` |
 | CIL-03 | `gatewayAPI.enableAlpn` (HTTP/2 from Cloudflare to Envoy) | Open | Does not need SEC-01 (`reports/NETWORK_REVIEW_2026-10.md` §2.6) | same |
 | CIL-04 | Cilium operator dashboard | Open (low) | Agent and Hubble dashboards are vendored; the operator one is not | `gitops/monitoring/app/dashboards/` |
@@ -70,6 +83,18 @@ Git cannot show).
 | NET-03 | Dual-stack IPv6 | Open (long-term) | ISP-dependent | — |
 | LIVE-01 | One-off steps on the running node | Verify | kube-proxy disabled and `KUBE-*` chains flushed (PERF-01); all k3s flags in `config.yaml`, unit runs `k3s server` (REL-00); `/etc/cloud/cloud-init.disabled`; `local-storage` and the packaged CoreDNS disabled; `tcp_mtu_probing`; NIC multiqueue active | `docs/NODE_HOST_TUNING.md` §3 |
 
+## Suggested order
+
+From the 2026-12-07 review; the IDs are the rows above.
+
+1. REL-02 (backups), REL-01 (alerting), SEC-01 (origin without Cloudflare), SEC-02 (secrets
+   encryption), SEC-06 (unreviewed pushes to `main`): each outweighs every item added that day.
+2. SEC-25 to SEC-28: manifest-only changes that CI can validate, one pull request.
+3. SEC-22: one test request decides whether there is anything to fix.
+4. SEC-23: needs a decision on how the admin UIs should be reachable; the Grafana
+   `auth.basic` line does not.
+5. SEC-24 and SEC-29: OpenTofu and live-node changes, with a `tofu plan` and a node step.
+
 ## Decided against (keep the reason)
 
 | Item | Decision | Reason / where |
@@ -85,6 +110,7 @@ Git cannot show).
 | Exporters as native sidecars; one shared WAF base | Rejected | Separate lifecycles and simpler diffs |
 | Cilium `endpointRoutes`, `socketLB.hostNamespaceOnly`, BIG TCP, DSR/maglev, `envoy.enabled: false` | Do not copy | Would change the Envoy → WAF source address the WAFs trust (`reports/CILIUM_REVIEW_2026-10.md` §3) |
 | h2c WAF → backend, Caddy `lb_try_duration`/`encode`, NodeLocal DNSCache, HTTPRoute retries | Rejected | `reports/NETWORK_REVIEW_2026-10.md` §2.7 |
+| `spec.ignore` on the Flux GitRepository so docs/CI commits skip reconciliation | Rejected | The artifact revision is the commit hash, so every commit to `main` still requeues all Kustomizations; `ignore` only shrinks the archive. Content-based revisions need `ArtifactGenerator` (source-watcher) and re-pointing every Kustomization's source, too much for the few commits that touch nothing under `gitops/` |
 
 ## Closed
 
