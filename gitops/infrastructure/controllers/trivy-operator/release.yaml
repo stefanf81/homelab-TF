@@ -82,7 +82,12 @@ spec:
     compliance:
       failEntriesLimit: 10
       reportType: all
-      cron: "0 */6 * * *"
+      # Daily at 04:43 UTC (was every 6 hours). The cron only rolls the existing
+      # config-audit and infra-assessment reports up into the four
+      # ClusterComplianceReports below; it starts no scan or node-collector
+      # jobs. Those underlying reports still update as resources change, so one
+      # rollup a day is enough for a single node.
+      cron: "43 4 * * *"
       specs:
         - k8s-nsa-1.0
         - k8s-cis-1.23

@@ -123,12 +123,18 @@ spec:
       resources:
         requests:
           cpu: 100m
-          # Steady working set ~65-80Mi; 7d peak 231Mi (2026-10-15).
+          # Steady working set ~65-80Mi; 7d peak 231Mi (2026-10-15). That peak
+          # predates the two embedded results caches above, which may hold up to
+          # 150 MB between them once warm; re-measure before lowering the limit:
+          # max_over_time(container_memory_working_set_bytes{namespace="monitoring",container="loki"}[14d])
           memory: 128Mi
         limits:
-          # Memory stays the protective limit (~2.2x the measured peak). No CPU
-          # limit: Loki splits a range query into parallel sub-queries, which a
-          # CPU cap serialised.
+          # Memory stays the protective limit (~2.2x the measured peak). The chart
+          # derives GOMEMLIMIT from it (defaults.goSettings.goMemLimitFactor 0.85
+          # -> 435MiB) and sets GOGC=80, so the GC tightens before the kernel
+          # OOM-kills the pod; neither needs an extraEnv here. No CPU limit: Loki
+          # splits a range query into parallel sub-queries, which a CPU cap
+          # serialised.
           memory: 512Mi
 
     # No nginx gateway. In monolithic mode it only forwarded every path to the
