@@ -105,7 +105,9 @@ Cluster compliance targets are defined under `compliance:` in the HelmRelease:
   `ClusterComplianceReport`. **This must stay `all`** for the Policy Reporter adapter to
   create reports from it (a `summary` report has no per‑check results to adapt). If you
   switch back to `summary`, compliance silently disappears from Policy Reporter.
-- `cron: "0 */6 * * *"` — recomputes every 6 hours.
+- `cron: "43 4 * * *"` — recomputes once a day at 04:43 UTC. The run only rolls the
+  existing config-audit and infra-assessment reports up into the four compliance
+  reports; those underlying reports keep updating as resources change.
 - `failEntriesLimit: 10` — at most 10 failing entries recorded per check.
 - `specs` (all enabled):
 
