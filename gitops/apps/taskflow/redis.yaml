@@ -36,7 +36,7 @@ spec:
           # core binary, but we use the standard redis-server CMD (not redis-full.conf),
           # so none of those modules load and the cache behavior is identical to 7.x.
           # License: RSALv2 / SSPLv1 / AGPLv3 (tri-licensed).
-          image: redis:8.12.0-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483
+          image: redis:8.12.2-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
           imagePullPolicy: IfNotPresent
           args:
             # Cap memory to leave headroom for Redis overhead.
