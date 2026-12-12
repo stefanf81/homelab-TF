@@ -16,6 +16,10 @@ ARG RATE_LIMIT_VERSION=5625512f24f6f59d6f64fb3aafe5eecff0b286db
 # requires this version or newer itself.
 # renovate: datasource=go depName=golang.org/x/net
 ARG XNET_VERSION=v0.63.0
+# Caddy 2.11.9 builds with compress v1.20.1, which has CVE-2026-116591.
+# Drop this replacement once Caddy and its plugins select a fixed version.
+# renovate: datasource=go depName=github.com/klauspost/compress
+ARG COMPRESS_VERSION=v1.20.2
 # OWASP CRS and Coraza's recommended base configuration ship as files under
 # /usr/share/coraza and the WAF ConfigMaps Include them from there. They are
 # NOT taken from the copy embedded in the connector (`load_owasp_crs`):
@@ -37,18 +41,19 @@ ARG CRS_VERSION=v4.25.2
 # coraza-caddy): the file may use directives a newer engine introduced.
 # renovate: datasource=go depName=github.com/corazawaf/coraza-coreruleset/coraza/v3
 ARG CORAZA_CONF_VERSION=v3.8.1
-ARG IMAGE_REVISION=r17
+ARG IMAGE_REVISION=r18
 
 # Tag and digest, like the runtime image below: the tag alone is rebuilt in
 # place (new Go patch release, Alpine updates), so the same Dockerfile could
 # produce a different binary. Written out instead of `caddy:${CADDY_VERSION}-…`
 # because Renovate replaces version and digest together only when both are on
 # this line; with the version in an ARG it could not move the tag.
-FROM caddy:2.11.9-builder-alpine@sha256:86e132d1d6db8850352b2dbc15f82a4cb25363ac305ee41e11405873e5931f37 AS builder
+FROM caddy:2.11.9-builder-alpine@sha256:eb9c50343f779a125fd9d5fc3fbafcde2bafb6d61454af0bdad174f3a4eb6ae6 AS builder
 
 ARG CORAZA_CADDY_VERSION
 ARG RATE_LIMIT_VERSION
 ARG XNET_VERSION
+ARG COMPRESS_VERSION
 ARG CRS_VERSION
 ARG CORAZA_CONF_VERSION
 
@@ -65,6 +70,7 @@ RUN xcaddy build \
     --with github.com/corazawaf/coraza-caddy/v2@${CORAZA_CADDY_VERSION} \
     --with github.com/mholt/caddy-ratelimit@${RATE_LIMIT_VERSION} \
     --replace golang.org/x/net=golang.org/x/net@${XNET_VERSION} \
+    --replace github.com/klauspost/compress=github.com/klauspost/compress@${COMPRESS_VERSION} \
     && test -z "$(getcap /usr/bin/caddy)"
 
 # Caddy's data and config directories (XDG_DATA_HOME / XDG_CONFIG_HOME below).
