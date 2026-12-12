@@ -50,7 +50,7 @@ spec:
           # Public GHCR package, pinned by digest so the running binary is
           # exactly the built/reviewed image. Bump the digest from the build
           # workflow summary when the Go code changes.
-          image: ghcr.io/stefanf81/abuseipdb-sync:0.3.5-r13@sha256:55a2f4d1548cbca11d03afe62f65cca80896480aea4739a337fb18ae717ccc41
+          image: ghcr.io/stefanf81/abuseipdb-sync:0.3.5-r14@sha256:a0d0c3c89929fae353946a7fdad41b2f7d6d9b1887751357913ec327742265dc
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
