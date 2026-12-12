@@ -3,35 +3,28 @@
 # The Caddy version is the tag of the builder image below (its FROM line is the
 # single place; the build workflow reads the image tag from it).
 # renovate: datasource=go depName=github.com/corazawaf/coraza-caddy/v2
-ARG CORAZA_CADDY_VERSION=v2.6.2
+ARG CORAZA_CADDY_VERSION=v2.7.0
 # github.com/mholt/caddy-ratelimit has no tagged release with ipv4_prefix/
 # ipv6_prefix, disable_metrics, or the metrics re-registration fix, so it is
 # pinned to an immutable commit (post-dates the Caddy 2.11.4 release). Not
 # tracked by Renovate on purpose: following its default branch would propose
 # (and could automerge) every upstream commit; move it by hand after review.
 ARG RATE_LIMIT_VERSION=5625512f24f6f59d6f64fb3aafe5eecff0b286db
-# golang.org/x/net is raised above what Caddy 2.11.9 and the plugins require:
-# their v0.60.0 has CVE-2026-78661 (HIGH, x/net/html, fixed in v0.62.0), which
-# the build workflow's Trivy gate rejects. Drop the replace once a Caddy release
-# requires this version or newer itself.
+# Caddy 2.11.9 requires x/net v0.60.0, which has CVE-2026-78661 (fixed in
+# v0.62.0). The override keeps the WAF's x/net pin independent of Caddy.
+# Drop it once Caddy requires this version or newer.
 # renovate: datasource=go depName=golang.org/x/net
-ARG XNET_VERSION=v0.63.0
+ARG XNET_VERSION=v0.65.0
 # Caddy 2.11.9 builds with compress v1.20.1, which has CVE-2026-116591.
 # Drop this replacement once Caddy and its plugins select a fixed version.
 # renovate: datasource=go depName=github.com/klauspost/compress
-ARG COMPRESS_VERSION=v1.20.2
+ARG COMPRESS_VERSION=v1.20.5
 # OWASP CRS and Coraza's recommended base configuration ship as files under
 # /usr/share/coraza and the WAF ConfigMaps Include them from there. They are
-# NOT taken from the copy embedded in the connector (`load_owasp_crs`):
-# coraza-caddy v2.6.2 embeds github.com/corazawaf/coraza-coreruleset/v4, which
-# upstream froze at v4.25.0 (CRS 4.25.0 without the 4.25.1/4.25.2 bypass fixes,
-# and a coraza.conf-recommended older than the Coraza 3.8 engine: it lacks
-# rules 200004/200005, so arguments beyond SecArgumentsLimit were dropped
-# silently instead of the request being rejected). Upstream now publishes one
-# Go module per bundle; pinning them here also keeps a connector update from
-# moving the rule set. Both are fetched with `go mod download`, i.e. through
-# the Go module proxy and verified against the Go checksum database, like every
-# module compiled into the binary.
+# Coraza Caddy v2.7.0 embeds the latest CRS line (`crs/v4`). The ConfigMaps
+# load the files directly to keep the deployed LTS rules independent of the
+# connector version. Both Go modules are fetched with `go mod download` and
+# verified against the Go checksum database, like modules compiled into Caddy.
 # CRS: the 4.25 LTS line (security backports only, until Q3 2027). To follow
 # the latest line instead, switch the module to .../crs/v4 here and in the
 # RUN step below (its files are named @owasp_crs and @crs-setup.conf.example).
@@ -41,7 +34,7 @@ ARG CRS_VERSION=v4.25.2
 # coraza-caddy): the file may use directives a newer engine introduced.
 # renovate: datasource=go depName=github.com/corazawaf/coraza-coreruleset/coraza/v3
 ARG CORAZA_CONF_VERSION=v3.8.1
-ARG IMAGE_REVISION=r18
+ARG IMAGE_REVISION=r19
 
 # Tag and digest, like the runtime image below: the tag alone is rebuilt in
 # place (new Go patch release, Alpine updates), so the same Dockerfile could
