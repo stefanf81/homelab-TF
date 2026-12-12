@@ -18,7 +18,7 @@ ARG XNET_VERSION=v0.65.0
 # Caddy 2.11.9 builds with compress v1.20.1, which has CVE-2026-116591.
 # Drop this replacement once Caddy and its plugins select a fixed version.
 # renovate: datasource=go depName=github.com/klauspost/compress
-ARG COMPRESS_VERSION=v1.20.2
+ARG COMPRESS_VERSION=v1.20.5
 # OWASP CRS and Coraza's recommended base configuration ship as files under
 # /usr/share/coraza and the WAF ConfigMaps Include them from there. They are
 # Coraza Caddy v2.7.0 embeds the latest CRS line (`crs/v4`). The ConfigMaps
