@@ -15,7 +15,7 @@ ARG RATE_LIMIT_VERSION=5625512f24f6f59d6f64fb3aafe5eecff0b286db
 # the build workflow's Trivy gate rejects. Drop the replace once a Caddy release
 # requires this version or newer itself.
 # renovate: datasource=go depName=golang.org/x/net
-ARG XNET_VERSION=v0.63.0
+ARG XNET_VERSION=v0.65.0
 # Caddy 2.11.9 builds with compress v1.20.1, which has CVE-2026-116591.
 # Drop this replacement once Caddy and its plugins select a fixed version.
 # renovate: datasource=go depName=github.com/klauspost/compress
@@ -41,7 +41,7 @@ ARG CRS_VERSION=v4.25.2
 # coraza-caddy): the file may use directives a newer engine introduced.
 # renovate: datasource=go depName=github.com/corazawaf/coraza-coreruleset/coraza/v3
 ARG CORAZA_CONF_VERSION=v3.8.1
-ARG IMAGE_REVISION=r18
+ARG IMAGE_REVISION=r19
 
 # Tag and digest, like the runtime image below: the tag alone is rebuilt in
 # place (new Go patch release, Alpine updates), so the same Dockerfile could
