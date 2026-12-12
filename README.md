@@ -58,7 +58,7 @@ ssh_public_key    = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI..."
 ip_address        = "192.168.50.55/24"
 gateway           = "192.168.50.1"
 k3s_token         = "a-secure-cluster-token-here"
-k3s_version       = "v1.37.2+k3s1"
+k3s_version       = "v1.37.3+k3s1"
 ```
 
 ### 2️⃣ Provision the Proxmox VM & Fetch `kubeconfig`
