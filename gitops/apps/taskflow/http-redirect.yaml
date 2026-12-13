@@ -42,6 +42,11 @@ spec:
             statusCode: 301
 ---
 # Redirect HTTPS apex (jokelab.dev) to HTTPS www (www.jokelab.dev)
+#
+# Do NOT set `scheme: https` here. Cilium adds "X-Forwarded-Proto != <scheme>" to
+# every redirect that names a scheme (to stop http->https redirect loops). On the
+# `https` listener that header is always `https`, so the route would never match
+# and the apex would get a 404 instead of the redirect.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -62,6 +67,5 @@ spec:
         - type: RequestRedirect
           requestRedirect:
             hostname: "www.${DOMAIN}"
-            scheme: https
             port: 443
             statusCode: 301
