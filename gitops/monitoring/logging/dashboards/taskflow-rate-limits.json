@@ -1025,7 +1025,7 @@
       "id": 29,
       "type": "timeseries",
       "title": "Container restarts",
-      "description": "Container restarts per displayed interval (minimum 5 minutes) in the taskflow namespace, by workload (the Deployment name parsed from the pod name), from kube-state-metrics. Only intervals with restarts are drawn, so an empty panel means no restarts. A sustained crash loop is also shaded on the time-series panels by the \"Crash loops (taskflow)\" annotation.",
+      "description": "Container restarts per displayed interval (minimum 5 minutes) in the taskflow namespace, by workload (the Deployment name parsed from the pod name), from kube-state-metrics. Only intervals with restarts are drawn, so an empty panel means no restarts. The kube-state-metrics series are merged per container at the displayed interval rather than every 30s, which keeps ranges up to the 14-day metrics retention within VictoriaMetrics' per-query memory budget (the whole namespace, including finished pods, is selected). A sustained crash loop is also shaded on the time-series panels by the \"Crash loops (taskflow)\" annotation.",
       "gridPos": {
         "x": 16,
         "y": 21,
@@ -1039,7 +1039,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (workload) (label_replace(increase(max by (namespace, pod, container) (kube_pod_container_status_restarts_total{namespace=\"taskflow\"})[$__interval:30s]), \"workload\", \"$1\", \"pod\", \"^(.+?)(?:-[a-z0-9]{6,10}-[a-z0-9]{5}|-[0-9]+|-[a-z0-9]{5})$\")) > 0",
+          "expr": "sum by (workload) (label_replace(increase(max by (namespace, pod, container) (kube_pod_container_status_restarts_total{namespace=\"taskflow\"})[$__interval:$__interval]), \"workload\", \"$1\", \"pod\", \"^(.+?)(?:-[a-z0-9]{6,10}-[a-z0-9]{5}|-[0-9]+|-[a-z0-9]{5})$\")) > 0",
           "legendFormat": "{{workload}}"
         }
       ],

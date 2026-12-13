@@ -336,6 +336,28 @@ class WafDashboardMetricsTest(unittest.TestCase):
             (("pod", "taskflow-frontend-waf-old"),): 0,
         }, self.waf(12, ".*", interval="5m", range_step=30))
 
+    def test_container_restarts_by_workload(self):
+        # Rate Limits "Container restarts" merges kube-state-metrics series like the
+        # WAF panel above, but over every taskflow container, finished pods included.
+        # A 30s subquery step there needed 114 series x 40k points at 14 days and
+        # exceeded VMSingle's 64MiB search.maxMemoryPerQuery, so it samples at the
+        # displayed interval. The fixture pod names carry no ReplicaSet suffix, so
+        # the parsed workload label stays empty. Queried directly: query() rejects
+        # leftover $ tokens, and label_replace needs its "$1". Evaluated like Grafana
+        # draws the panel: a range query aligned to step = $__interval, so each bar is
+        # one subquery step and the restart lands in exactly one of them, wherever
+        # the fixture end falls on the 5-minute grid.
+        expr = self.dashboards["taskflow-rate-limits"][29]["targets"][0]["expr"]
+        self.assertIn("[$__interval:$__interval]", expr)
+        end = -(-self.end // 300) * 300
+        result = json.loads(self.request("/api/v1/query_range", {
+            "query": expr.replace("$__interval", "5m"), "start": end - 600, "end": end,
+            "step": "300", "nocache": "1"}))
+        self.assertEqual("success", result["status"], expr)
+        bars = [(row["metric"], float(value)) for row in result["data"]["result"] for _, value in row["values"]]
+        self.assertEqual([({}, 1.0)], bars,
+                         "the new pod's restart is drawn once; the kube-state-metrics replacement is not")
+
     def test_falco_and_loki_range_counters_survive_gaps_and_keep_first_bursts(self):
         # Instant queries over the selected range: a gap at the window start must
         # not replay the 5000 lifetime total; a series born inside keeps its 7.
