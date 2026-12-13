@@ -114,6 +114,19 @@ spec:
       # exported_namespace, so every finding showed trivy-system. Operator and
       # controller-runtime metrics have no namespace label and keep the target's.
       honorLabels: true
+      metricRelabelConfigs:
+        # A finding belongs to the scanned resource, not to the operator pod that
+        # exported it. With the target's pod/instance labels every trivy-operator
+        # rollout started a new copy of every finding series: 524 RBAC findings were
+        # 4,156 series over 14 days (8 operator pods), and the Trivy dashboard's RBAC
+        # panel exceeded VMSingle's per-query memory budget at 10-20 day ranges. Only
+        # the findings (trivy_*) lose them; operator and controller-runtime metrics
+        # keep the target labels, and `up` is never relabelled. One operator replica
+        # exports these from the same reports, so a rollout overlap writes identical
+        # values into the same series.
+        - action: labeldrop
+          if: '{__name__=~"trivy_.+"}'
+          regex: (pod|instance|container|endpoint)
 ---
 # --- Cilium agent (eBPF datapath + policy metrics) ----------------------------
 # Headless Service `cilium-agent` is only created with prometheus.metricsService=true.
