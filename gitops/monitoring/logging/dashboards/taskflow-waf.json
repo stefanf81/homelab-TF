@@ -2200,7 +2200,7 @@
         "step": "1m",
         "name": "Deployments (taskflow)",
         "iconColor": "rgba(0, 211, 255, 1)",
-        "expr": "changes(max by (namespace, deployment) (kube_deployment_status_observed_generation{namespace=\"taskflow\"})[$__interval:30s]) > 0",
+        "expr": "changes(max by (namespace, deployment) (kube_deployment_status_observed_generation{namespace=\"taskflow\"})[$__interval:$__interval]) > 0 and on (namespace, deployment) max by (namespace, deployment) (kube_deployment_status_observed_generation{namespace=\"taskflow\"} offset $__interval)",
         "titleFormat": "Rollout: {{deployment}}",
         "textFormat": "Deployment spec changed",
         "tagKeys": "deployment"

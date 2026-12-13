@@ -211,6 +211,20 @@ class WafDashboardMetricsTest(unittest.TestCase):
                 "values": values,
                 "timestamps": [(cls.end + t) * 1000 for t in offsets],
             })
+        # Deployment rollouts for the "Deployments (taskflow)" annotation: one spec
+        # change 20 minutes before the end, and a kube-state-metrics replacement
+        # 2.5 minutes before it on both Deployments, which must not look like a rollout.
+        # "created" first appears 10 minutes before the end, as a Deployment created in
+        # the range and every series at the start of the retained metrics do.
+        for deployment, generation, first in [("rolled", lambda t: 3 if t < -1200 else 4, -3600),
+                                              ("steady", lambda t: 7, -3600), ("created", lambda t: 1, -600)]:
+            for exporter, offsets in [("ksm-old", list(range(first, -149, 30))), ("ksm-new", list(range(-120, 1, 30)))]:
+                rows.append({
+                    "metric": {"__name__": "kube_deployment_status_observed_generation",
+                               "namespace": "taskflow", "deployment": deployment, "instance": exporter},
+                    "values": [generation(t) for t in offsets],
+                    "timestamps": [(cls.end + t) * 1000 for t in offsets],
+                })
         # Falco rule matches and Loki discards: the same missing-sample shape, plus
         # a series born inside the window whose first burst must still count.
         gap = list(range(-7200, -899, 30)) + list(range(-240, 1, 30))
@@ -357,6 +371,34 @@ class WafDashboardMetricsTest(unittest.TestCase):
         bars = [(row["metric"], float(value)) for row in result["data"]["result"] for _, value in row["values"]]
         self.assertEqual([({}, 1.0)], bars,
                          "the new pod's restart is drawn once; the kube-state-metrics replacement is not")
+
+    def test_rollout_annotation(self):
+        # The "Deployments (taskflow)" annotation is shared by three dashboards and
+        # selects every taskflow Deployment's generation series. With a fixed 30s
+        # subquery step it exceeded VMSingle's per-query memory budget at 30 days, so
+        # it samples at $__interval. Grafana evaluates it as a range query aligned to
+        # that step: the rollout is one event, the exporter replacement none. changes()
+        # counts a series' first sample as a change, so the offset guard keeps only
+        # Deployments seen one interval earlier; without it every Deployment got a
+        # false rollout at the start of the retained metrics on ranges beyond 14 days.
+        exprs = set()
+        for name in ("taskflow-performance", "taskflow-waf", "taskflow-rate-limits"):
+            dashboard = json.loads((ROOT / f"gitops/monitoring/{'app' if name == 'taskflow-performance' else 'logging'}/dashboards/{name}.json").read_text())
+            exprs.update(a["expr"] for a in dashboard["annotations"]["list"] if a.get("name") == "Deployments (taskflow)")
+        self.assertEqual(1, len(exprs), "the three dashboards share one rollout annotation query")
+        expr = exprs.pop()
+        self.assertIn("[$__interval:$__interval]", expr)
+        self.assertIn("offset $__interval)", expr)
+        for step in (60, 300):
+            with self.subTest(step=step):
+                end = -(-self.end // step) * step
+                result = json.loads(self.request("/api/v1/query_range", {
+                    "query": expr.replace("$__interval", f"{step}s"), "start": end - 3000, "end": end,
+                    "step": str(step), "nocache": "1"}))
+                self.assertEqual("success", result["status"], expr)
+                events = [(row["metric"].get("deployment"), float(value))
+                          for row in result["data"]["result"] for _, value in row["values"]]
+                self.assertEqual([("rolled", 1.0)], events)
 
     def test_falco_and_loki_range_counters_survive_gaps_and_keep_first_bursts(self):
         # Instant queries over the selected range: a gap at the window start must

@@ -23,3 +23,10 @@ data:
         url: http://loki.monitoring.svc.cluster.local:3100
         isDefault: false
         editable: false
+        jsonData:
+          # Seconds. Without it Grafana's dataproxy.timeout (30s) applies. Cold
+          # 30-day scans on the WAF dashboard took up to ~13s per query and ~21s
+          # per dashboard (2026-12-13), close enough to 30s that a busier month
+          # would fail them. Loki itself allows 5m (query_timeout) and its HTTP
+          # server 10m, so Grafana was the only 30s limit.
+          timeout: 120
