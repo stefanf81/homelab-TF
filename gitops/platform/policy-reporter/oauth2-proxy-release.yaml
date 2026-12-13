@@ -3,13 +3,6 @@ kind: HelmRelease
 metadata:
   name: policy-reporter-ui-oauth2-proxy
   namespace: policy-reporter
-  annotations:
-    # ACTION REQUIRED (one-time): create a GitHub OAuth App with
-    #   Homepage URL: https://kyverno.jokelab.dev
-    #   Callback URL: https://kyverno.jokelab.dev/oauth2/callback
-    # then replace the two PLACEHOLDER values in policy-reporter-ui-oauth-secrets.yaml
-    # and re-encrypt with sops. Until then, login fails closed (UI inaccessible).
-    docs.jokelab.dev/action-required: "github-oauth-app"
 spec:
   interval: 30m
   chartRef:
