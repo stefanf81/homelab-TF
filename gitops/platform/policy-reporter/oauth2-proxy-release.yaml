@@ -49,6 +49,9 @@ spec:
         # user/org allow-list, so the UI is fronted by this proxy instead.
         # With no org/repo configured, oauth2-proxy rejects every user not listed.
         github_users = ["stefanf81"]
+        # read:org stays even with only github_users set: the GitHub provider
+        # calls /user/teams on every login, which needs user, repo or read:org,
+        # and a failed call aborts the login. read:org is the narrowest of those.
         scope = "user:email read:org"
     ingress:
       enabled: false

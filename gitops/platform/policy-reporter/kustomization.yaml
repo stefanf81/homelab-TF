@@ -5,7 +5,6 @@ resources:
   - repository.yaml
   - trivy-adapter-repository.yaml
   - oauth2-proxy-repository.yaml
-  - policy-reporter-secrets.yaml
   - policy-reporter-ui-oauth-secrets.yaml
   - release.yaml
   - trivy-adapter-release.yaml

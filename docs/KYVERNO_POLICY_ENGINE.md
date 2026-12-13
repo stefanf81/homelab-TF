@@ -440,7 +440,8 @@ The Policy Reporter UI's built-in GitHub OAuth has **no user/org allow-list**, s
   callback above, replace the `PLACEHOLDER_*` values, and re-encrypt:
   `sops -e -i gitops/platform/policy-reporter/policy-reporter-ui-oauth-secrets.yaml`.
   Until then login fails closed.
-- The old `policy-reporter-github-oauth` secret is unused after the migration.
+- The old `policy-reporter-github-oauth` secret (the UI's built-in OAuth) was removed on
+  2026-12-13.
 - The HTTPRoute targets the oauth2-proxy (`policy-reporter-ui-oauth2-proxy:80`),
   not the UI Service.
 
