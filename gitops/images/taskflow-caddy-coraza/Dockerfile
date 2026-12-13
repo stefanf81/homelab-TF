@@ -19,6 +19,11 @@ ARG XNET_VERSION=v0.65.0
 # Drop this replacement once Caddy and its plugins select a fixed version.
 # renovate: datasource=go depName=github.com/klauspost/compress
 ARG COMPRESS_VERSION=v1.20.5
+# Caddy 2.11.9 builds with otel/sdk v1.46.0 and otel/sdk/log v0.22.0, which have
+# CVE-2026-128085 (fixed in v1.47.0; sdk/log switched to the 1.x line there).
+# One version for both; drop the replacements once Caddy requires v1.47.0+.
+# renovate: datasource=go depName=go.opentelemetry.io/otel/sdk
+ARG OTEL_SDK_VERSION=v1.47.0
 # OWASP CRS and Coraza's recommended base configuration ship as files under
 # /usr/share/coraza and the WAF ConfigMaps Include them from there. They are
 # Coraza Caddy v2.7.0 embeds the latest CRS line (`crs/v4`). The ConfigMaps
@@ -34,7 +39,7 @@ ARG CRS_VERSION=v4.25.2
 # coraza-caddy): the file may use directives a newer engine introduced.
 # renovate: datasource=go depName=github.com/corazawaf/coraza-coreruleset/coraza/v3
 ARG CORAZA_CONF_VERSION=v3.8.1
-ARG IMAGE_REVISION=r19
+ARG IMAGE_REVISION=r20
 
 # Tag and digest, like the runtime image below: the tag alone is rebuilt in
 # place (new Go patch release, Alpine updates), so the same Dockerfile could
@@ -47,6 +52,7 @@ ARG CORAZA_CADDY_VERSION
 ARG RATE_LIMIT_VERSION
 ARG XNET_VERSION
 ARG COMPRESS_VERSION
+ARG OTEL_SDK_VERSION
 ARG CRS_VERSION
 ARG CORAZA_CONF_VERSION
 
@@ -64,6 +70,8 @@ RUN xcaddy build \
     --with github.com/mholt/caddy-ratelimit@${RATE_LIMIT_VERSION} \
     --replace golang.org/x/net=golang.org/x/net@${XNET_VERSION} \
     --replace github.com/klauspost/compress=github.com/klauspost/compress@${COMPRESS_VERSION} \
+    --replace go.opentelemetry.io/otel/sdk=go.opentelemetry.io/otel/sdk@${OTEL_SDK_VERSION} \
+    --replace go.opentelemetry.io/otel/sdk/log=go.opentelemetry.io/otel/sdk/log@${OTEL_SDK_VERSION} \
     && test -z "$(getcap /usr/bin/caddy)"
 
 # Caddy's data and config directories (XDG_DATA_HOME / XDG_CONFIG_HOME below).
