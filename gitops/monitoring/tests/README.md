@@ -47,6 +47,16 @@ the script.
 The `validate-waf-dashboard-metrics.py`, `validate-alloy-metrics.sh` and Loki query checks start
 disposable containers and need Docker. `verify-dashboards-live.py` queries a running cluster.
 
+`verify-dashboards-live.py --ranges all` runs the live query sweep at 1h, 6h, 24h, 7d, 14d and
+30d (or `--ranges 7d,30d`). Each query uses the step Grafana would send: the panel's or
+annotation's min interval, else the datasource's 30s, against `range / maxDataPoints` (1000
+unless the panel sets it) rounded with Grafana's interval table, and range queries are aligned
+to that step. VMSingle sizes a query by its requested points (`-search.maxMemoryPerQuery`), so
+the step decides whether a long range fails. Errors at any range fail the run; queries slower
+than `--slow` (15s) are warnings; EMPTY is listed for the first range only. Pointed at the
+dashboards from before 2026-12-13 it reports the four queries (three panels and the rollout annotation shared by three dashboards) that failed at
+13-30 days then.
+
 `validate-alloy-metrics.sh` also feeds the TaskFlow backend's console output through the
 shipped backend pipeline: `fixtures/taskflow-backend-*.txt` are real captures (prod profile,
 Spring Boot 4.2; paths and JVM options sanitised) of the plain pattern and of the ECS JSON

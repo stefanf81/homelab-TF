@@ -57,11 +57,15 @@ Updating a dashboard:
    editing a `kustomization.yaml`.
 3. Commit; Flux applies the updated ConfigMap and the sidecar reloads Grafana.
 4. After Flux has reconciled, check the live cluster:
-   `python3 gitops/monitoring/tests/verify-dashboards-live.py --grafana`
+   `python3 gitops/monitoring/tests/verify-dashboards-live.py --grafana --ranges all`
    (needs kubectl; opens temporary port-forwards). It runs every dashboard
    query against VMSingle and Loki with the default variables (ERROR fails,
    EMPTY is reported as "No data right now"), checks the label sources and
    counts the dashboards rely on, and confirms Grafana serves the repo JSON.
+   `--ranges all` repeats the query sweep from 1h to 30d with Grafana's step:
+   a query that passes at the 6h default can exceed VMSingle's per-query
+   memory budget at 13-30 days (four such queries, three panels and a shared annotation, on
+   2026-12-13), so run it after changing a query or a panel's interval.
    `--spoof-url https://<site>` additionally sends one request with a fake
    WAF `Messages` header and checks that it is not counted as a detection.
 

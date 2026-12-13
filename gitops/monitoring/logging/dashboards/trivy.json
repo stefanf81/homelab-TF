@@ -530,6 +530,7 @@
           "refId": "A"
         }
       ],
+      "maxDataPoints": 300,
       "fieldConfig": {
         "defaults": {
           "unit": "short",
@@ -624,7 +625,7 @@
           "mode": "multi"
         }
       },
-      "description": "RBAC findings for roles and cluster roles by severity. Cluster-role findings are cluster-scoped (stored with the scrape target's namespace=\"trivy-system\") and included whatever namespaces are selected."
+      "description": "RBAC findings for roles and cluster roles by severity. Cluster-role findings are cluster-scoped (stored with the scrape target's namespace=\"trivy-system\") and included whatever namespaces are selected. At most 300 points per series: findings change only on rescans, and until 2026-12-27 the 14-day metrics still hold one copy of every ClusterRole finding per former trivy-operator pod (4,676 series, from before the scrape dropped the pod labels), which at Grafana's default 1,000 points exceeded VictoriaMetrics' per-query memory budget from 14 days; at 500 a 30-day range still lost to concurrent panels for VMSingle's shared query memory."
     },
     {
       "id": 8,

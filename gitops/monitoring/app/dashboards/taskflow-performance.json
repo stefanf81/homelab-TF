@@ -136,6 +136,7 @@
           "legendFormat": "max (slowest recent request)"
         }
       ],
+      "maxDataPoints": 500,
       "fieldConfig": {
         "defaults": {
           "unit": "s",
@@ -155,7 +156,7 @@
           "mode": "multi"
         }
       },
-      "description": "Backend response time across all endpoints, actuator endpoints excluded. p95: 5% of requests take longer, estimated from Micrometer histogram buckets (5 ms to 10 s, set in backend.yaml; slower or faster requests fall into the edge buckets). It is empty until the backend publishes http_server_requests_seconds_bucket. Mean: total request time divided by request count. Max: slowest single request in Micrometer's rolling window (up to the last two minutes), across endpoints."
+      "description": "Backend response time across all endpoints, actuator endpoints excluded. p95: 5% of requests take longer, estimated from Micrometer histogram buckets (5 ms to 10 s, set in backend.yaml; slower or faster requests fall into the edge buckets). It is empty until the backend publishes http_server_requests_seconds_bucket. Mean: total request time divided by request count. Max: slowest single request in Micrometer's rolling window (up to the last two minutes), across endpoints. At most 500 points per series: the bucket selector matches every backend pod's series in the range (3,186 over 14 days, one set per rollout), and at Grafana's default 1,000 points a 30-day range needed 4.6M points, over VictoriaMetrics' per-query memory budget. Ranges up to 6 hours keep the 30s resolution."
     },
     {
       "id": 4,

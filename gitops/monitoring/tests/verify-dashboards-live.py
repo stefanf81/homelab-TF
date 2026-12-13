@@ -4,6 +4,7 @@
 Run it after a dashboard, scrape or Alloy change has been reconciled by Flux:
 
     python3 gitops/monitoring/tests/verify-dashboards-live.py
+    python3 gitops/monitoring/tests/verify-dashboards-live.py --ranges all
     python3 gitops/monitoring/tests/verify-dashboards-live.py --grafana --spoof-url https://taskflow.example
 
 What it does (read-only, except the opt-in WAF spoof request):
@@ -13,6 +14,14 @@ What it does (read-only, except the opt-in WAF spoof request):
    and the dashboards' default variable values substituted. ERROR means Grafana
    would show a query error; EMPTY means "No data" right now (often legitimate,
    e.g. no WAF detections or no 5xx, so it is reported, not failed).
+   The step is computed the way Grafana computes it (panel or annotation min
+   interval, else the datasource's 30s, and range / maxDataPoints rounded with
+   Grafana's interval table) and range queries are aligned to it, because
+   VMSingle sizes a query by its requested points: a 30s subquery over many
+   series can pass at 6h and exceed -search.maxMemoryPerQuery at 13 days.
+   --ranges repeats the sweep per time range ("all" = 1h..30d, past both the
+   14-day metrics and 30-day log retention); errors at any range fail the run,
+   queries slower than --slow are warnings, EMPTY is listed for the first range.
 2. Targeted checks for the fixes in the dashboard review: label sources
    (honorLabels, metrics_path, backend_type), deduplication, cert-manager expiry
    against the Certificate objects, Kyverno rule counts against the policies,
@@ -34,11 +43,11 @@ Exit status: 1 if any check FAILs or any dashboard query ERRORs, else 0.
 
 import argparse
 import base64
+import concurrent.futures
 import contextlib
 import datetime
 import hashlib
 import json
-import math
 import os
 import re
 import socket
@@ -64,6 +73,21 @@ VM_UIDS = {"VictoriaMetrics", "${datasource}", "$datasource"}
 LOKI_UIDS = {"loki", "${lokiDatasource}", "$lokiDatasource"}
 # Panel width in pixels Grafana typically renders with; drives $__interval.
 MAX_DATA_POINTS = 1000
+# --ranges all: short to past the 14-day metrics and up to the 30-day log retention.
+ALL_RANGES = ["1h", "6h", "24h", "7d", "14d", "30d"]
+# Parallel queries per dashboard, about what a browser sends to Grafana at once.
+SWEEP_WORKERS = 6
+
+# Grafana's rangeutil.roundInterval: (below this many ms, use this interval in ms).
+ROUND_INTERVAL_MS = [
+    (15, 10), (35, 20), (75, 50), (150, 100), (350, 200), (750, 500),
+    (1500, 1000), (3500, 2000), (7500, 5000), (12500, 10000), (17500, 15000),
+    (25000, 20000), (45000, 30000), (90000, 60000), (210000, 120000),
+    (450000, 300000), (750000, 600000), (1050000, 900000), (1500000, 1200000),
+    (2700000, 1800000), (5400000, 3600000), (9000000, 7200000),
+    (16200000, 10800000), (32400000, 21600000), (86400000, 43200000),
+    (604800000, 86400000), (1814400000, 604800000), (3628800000, 2592000000),
+]
 
 SPOOF_RULE_ID = "987654321"
 
@@ -275,42 +299,89 @@ def classify(data):
     return "OK", f"{len(result)} series"
 
 
-def sweep(report, vm, loki, range_s, now, verbose):
+def round_interval(seconds):
+    """Grafana's rangeutil.roundInterval, in seconds."""
+    ms = seconds * 1000
+    return next((out for below, out in ROUND_INTERVAL_MS if ms < below), 31536000000) / 1000
+
+
+def grafana_interval(range_s, panel, target):
+    """$__interval as Grafana computes it: the panel's (or annotation's) min interval,
+    else the datasource timeInterval, against range / maxDataPoints rounded."""
+    min_interval = parse_duration(panel.get("interval") or target.get("interval") or target.get("step")) or SCRAPE_INTERVAL_S
+    max_points = panel.get("maxDataPoints") or MAX_DATA_POINTS
+    return max(min_interval, round_interval(range_s / max_points))
+
+
+def sweep_items(dashboard):
+    items = []
+    for panel in all_panels(dashboard.get("panels")):
+        for target in panel.get("targets") or []:
+            if target.get("expr"):
+                items.append((f"#{panel.get('id')} {panel.get('title', '')} [{target.get('refId', '?')}]", panel, target))
+    for ann in dashboard.get("annotations", {}).get("list", []):
+        if ann.get("expr"):
+            items.append((f"annotation {ann.get('name')}", ann, ann))
+    return items
+
+
+def run_target(vm, loki, kind, panel, target, expr, interval, range_s, now):
+    """One query as Grafana sends it; returns (seconds, status, detail)."""
+    started = time.time()
+    if kind == "vm":
+        if target.get("instant") and not target.get("range"):
+            data = vm.instant(expr, now)
+        else:
+            # Grafana aligns range queries to the step (and VMSingle sizes them by it).
+            end = now - now % interval
+            data = vm.range(expr, end - range_s, end, int(interval) if interval >= 1 else interval)
+    elif target.get("queryType") == "instant":
+        data = loki.instant(expr, now)
+    else:
+        data = http_json(f"{loki.base}/loki/api/v1/query_range", {
+            "query": expr, "start": str(int((now - range_s) * 1e9)), "end": str(int(now * 1e9)),
+            "step": f"{interval:g}s", "limit": str(target.get("maxLines") or 1000),
+            "direction": "backward"}, timeout=180)
+    status, detail = classify(data)
+    return time.time() - started, status, detail
+
+
+def sweep(report, vm, loki, ranges, now, verbose, slow_s):
+    """Run every dashboard query at each range in `ranges` (list of duration strings)."""
     dashboards = sorted(p for d in DASHBOARD_DIRS for p in d.glob("*.json"))
     for path in dashboards:
         dashboard = json.loads(path.read_text())
         section(f"Query sweep: {dashboard.get('title')} ({path.relative_to(REPO)})")
         variables = variable_values(dashboard)
-        items = []
-        for panel in all_panels(dashboard.get("panels")):
-            for target in panel.get("targets") or []:
-                if target.get("expr"):
-                    items.append((f"#{panel.get('id')} {panel.get('title', '')} [{target.get('refId', '?')}]", panel, target))
-        for ann in dashboard.get("annotations", {}).get("list", []):
-            if ann.get("expr"):
-                items.append((f"annotation {ann.get('name')}", ann, ann))
-        counts = {"OK": 0, "EMPTY": 0, "ERROR": 0}
-        for name, panel, target in items:
-            kind = target_kind(target, panel)
-            if kind is None or (kind == "loki" and not loki) or (kind == "vm" and not vm):
-                report.add("sweep", "SKIP", name, "datasource not available")
-                continue
-            min_interval = parse_duration(panel.get("interval") or target.get("interval"))
-            interval = max(SCRAPE_INTERVAL_S, min_interval, math.ceil(range_s / MAX_DATA_POINTS))
-            expr = expand(target["expr"], variables, interval, range_s)
-            start = now - range_s
-            if kind == "vm":
-                instant = target.get("instant") and not target.get("range")
-                data = vm.instant(expr, now) if instant else vm.range(expr, start, now, interval)
-            else:
-                instant = target.get("queryType") == "instant"
-                data = loki.instant(expr, now) if instant else loki.range(expr, start, now, interval)
-            status, detail = classify(data)
-            counts[status] += 1
-            if status != "OK" or verbose:
-                report.add("sweep", status, name, detail + (f"\n          {expr}" if status == "ERROR" or verbose else ""))
-        print(f"  -> {counts['OK']} with data, {counts['EMPTY']} empty, {counts['ERROR']} errors")
-        report.rows.append(("sweep-summary", "INFO", dashboard.get("title"), json.dumps(counts)))
+        items = sweep_items(dashboard)
+        for index, label in enumerate(ranges):
+            range_s = parse_duration(label)
+            jobs, counts = [], {"OK": 0, "EMPTY": 0, "ERROR": 0}
+            for name, panel, target in items:
+                kind = target_kind(target, panel)
+                if kind is None or (kind == "loki" and not loki) or (kind == "vm" and not vm):
+                    if index == 0:
+                        report.add("sweep", "SKIP", name, "datasource not available")
+                    continue
+                interval = grafana_interval(range_s, panel, target)
+                jobs.append((name, kind, panel, target, expand(target["expr"], variables, interval, range_s), interval))
+            started = time.time()
+            with concurrent.futures.ThreadPoolExecutor(max_workers=SWEEP_WORKERS) as pool:
+                results = list(pool.map(lambda j: (j, run_target(vm, loki, j[1], j[2], j[3], j[4], j[5], range_s, now)), jobs))
+            wall = time.time() - started
+            prefix = f"[{label}] " if len(ranges) > 1 else ""
+            for (name, kind, panel, target, expr, interval), (seconds, status, detail) in results:
+                counts[status] += 1
+                # EMPTY depends on the data right now, not on the range; list it once.
+                if status == "ERROR" or verbose or (status == "EMPTY" and index == 0):
+                    report.add("sweep", status, prefix + name,
+                               detail + (f"\n          step {interval:g}s: {expr}" if status == "ERROR" or verbose else ""))
+                if seconds > slow_s:
+                    report.add("sweep", "WARN", prefix + name, f"slow: {seconds:.1f}s ({kind}, step {interval:g}s)")
+            slowest = max((r[1][0] for r in results), default=0)
+            print(f"  -> {prefix}{counts['OK']} with data, {counts['EMPTY']} empty, {counts['ERROR']} errors"
+                  f" ({wall:.1f}s, slowest query {slowest:.1f}s)")
+            report.rows.append(("sweep-summary", "INFO", f"{dashboard.get('title')} {label}", json.dumps(counts)))
 
 
 # --- Targeted checks ----------------------------------------------------------
@@ -655,15 +726,24 @@ def main():
     ap.add_argument("--spoof-url", help="public site URL to send one spoofed request to (opt-in)")
     ap.add_argument("--spoof-wait", type=int, default=300, help="seconds to wait for the spoof request's WAF log line")
     ap.add_argument("--range", default="6h", help="time range for the query sweep (default 6h)")
+    ap.add_argument("--ranges", help='comma-separated time ranges for the query sweep, e.g. "1h,7d,30d"; '
+                                     f'"all" = {",".join(ALL_RANGES)}. Overrides --range')
+    ap.add_argument("--slow", type=float, default=15.0,
+                    help="warn about sweep queries slower than this many seconds (default 15, half of "
+                         "Grafana's 30s VictoriaMetrics datasource timeout)")
     ap.add_argument("--no-kubectl", action="store_true", help="skip checks that read Kubernetes objects")
     ap.add_argument("--skip-sweep", action="store_true", help="skip the per-panel query sweep")
     ap.add_argument("--verbose", action="store_true", help="print every query, including those with data")
     ap.add_argument("--no-color", action="store_true")
     args = ap.parse_args()
 
-    range_s = parse_duration(args.range)
-    if not range_s:
-        ap.error(f"invalid --range {args.range!r}")
+    if args.ranges:
+        ranges = ALL_RANGES if args.ranges.strip() == "all" else [r.strip() for r in args.ranges.split(",") if r.strip()]
+    else:
+        ranges = [args.range]
+    bad = [r for r in ranges if not parse_duration(r)]
+    if bad or not ranges:
+        ap.error(f"invalid range(s) {bad or ranges!r}")
     if not args.no_kubectl or not (args.vm_url and args.loki_url):
         if subprocess.run(["kubectl", "version", "--client"], capture_output=True).returncode != 0:
             ap.error("kubectl is required (or pass --vm-url, --loki-url and --no-kubectl)")
@@ -677,7 +757,7 @@ def main():
         now = time.time()
 
         if not args.skip_sweep:
-            sweep(report, vm, loki, range_s, now, args.verbose)
+            sweep(report, vm, loki, ranges, now, args.verbose, args.slow)
         targeted_checks(report, vm, loki, args, now)
 
         if args.grafana or args.grafana_url:
