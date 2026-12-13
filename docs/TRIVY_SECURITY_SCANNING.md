@@ -56,9 +56,10 @@ gitops/
 ## 3. Enabled scanners
 
 Workload scans run as short-lived Kubernetes Jobs triggered by the operator watching
-the explicit application namespace allowlist: **`taskflow,abuseipdb`**. Scan jobs still
-run in `trivy-system`. New application namespaces must be added to `targetNamespaces`
-explicitly; `default` and platform namespaces are not workload scan targets.
+the explicit namespace allowlist: **`taskflow,abuseipdb,trivy-system`**, the application
+namespaces plus Trivy's own namespace (see below). Scan jobs run in `trivy-system`. New
+application namespaces must be added to `targetNamespaces` explicitly; `default` and the
+other platform namespaces are not workload scan targets.
 Cluster-scoped RBAC, infra assessment and scheduled compliance remain enabled, but
 namespaced report coverage follows the scoped cache; this is not an all-namespace
 workload assessment.
@@ -94,6 +95,20 @@ selects MultiNamespace install mode, which scopes the operator's cache to the ap
 namespaces plus `trivy-system`, so reports elsewhere no longer reach it. Scanner requests,
 limits and concurrency are unchanged; existing reports are not deleted. The platform images
 are therefore not scanned in-cluster (SEC-10 in `docs/BACKLOG.md`).
+
+**`trivy-system` is the one platform namespace in the allowlist** (2026-12-13). It is always
+in the cache, because the scan jobs run there, but in MultiNamespace mode the operator's
+install-mode predicate keeps the operator namespace's own workloads out of scanning unless it
+is a target. Before it was listed, #2817 kept refreshing the 2026-11-05 config-audit and RBAC
+reports of `trivy-server`, its Services, PVC and Roles (deleted reports reappeared within a
+second), while the findings collector, which only reads target namespaces, never exported
+them: half-maintained reports outside any documented scope, and the scanner's own image
+(`trivy-server`, 18 vulnerabilities on 2026-12-12) missing from the dashboard. Listing it makes
+that coverage explicit and visible. The cost does not repeat the Cilium case: `trivy-operator`
+and `trivy-server` each have one container, so a scan job requests one 512Mi scanner
+(2.6 GiB of node requests were free when this was added), with `scanJobsConcurrentLimit: 1`.
+Scan jobs are labelled `app.kubernetes.io/managed-by: trivy-operator`, which both scan
+controllers exclude, so the operator never scans its own jobs.
 
 ---
 

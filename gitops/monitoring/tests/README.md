@@ -63,7 +63,7 @@ Fixtures preserve Kubernetes-style LF/CRLF terminators through a JSON decoding
 wrapper; testing only file tails would miss their newline-handling difference.
 
 `python3 gitops/monitoring/tests/validate-nginx-dns-startup.py` renders the pinned Trivy
-and Loki charts, checks the application namespace allowlist and unchanged scanner
+and Loki charts, checks the namespace allowlist (application namespaces plus `trivy-system`) and unchanged scanner
 budgets, and starts the pinned frontend image with `--network none`. A negative
 control checks that the old config fails on DNS lookup; the revised config must serve
 `/index.html` without DNS or a backend. This checks startup resilience, not runtime

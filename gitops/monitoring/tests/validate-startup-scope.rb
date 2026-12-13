@@ -52,7 +52,9 @@ begin
   deployment = resource(trivy, "Deployment", "trivy-operator")
   env = deployment.dig("spec", "template", "spec", "containers", 0, "env").to_h { |e| [e["name"], e["value"]] }
   targets = env.fetch("OPERATOR_TARGET_NAMESPACES").split(",").sort
-  assert(targets == %w[abuseipdb taskflow], "Trivy must use the explicit application namespace allowlist")
+  # Application namespaces plus trivy-system (the scanner's own images); no other
+  # platform namespace (SEC-10, docs/TRIVY_SECURITY_SCANNING.md §3).
+  assert(targets == %w[abuseipdb taskflow trivy-system], "Trivy must use the explicit namespace allowlist")
   assert(env["OPERATOR_NAMESPACE"] == "trivy-system", "scan jobs must remain in trivy-system")
   assert(values["excludeNamespaces"].to_s.empty?, "do not rely on the bypassable all-namespace exclusions")
   assert(values.dig("operator", "scanJobsConcurrentLimit") == 1, "keep scan concurrency bounded")

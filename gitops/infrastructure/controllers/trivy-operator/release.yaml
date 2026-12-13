@@ -32,7 +32,15 @@ spec:
     # MultiNamespace mode watches these namespaces plus trivy-system for scan jobs;
     # existing system reports cannot trigger new image scans. Opt new app namespaces
     # in here explicitly. Cluster-scoped scanners/compliance remain enabled below.
-    targetNamespaces: "taskflow,abuseipdb"
+    #
+    # trivy-system is listed on purpose: the scanner's own images are scanned like any
+    # other. It is always in the cache (scan jobs run here), but the install-mode
+    # predicate kept its workloads out of scanning while #2817 still refreshed their
+    # old reports, which the metrics collector (target namespaces only) never
+    # exported. Both workloads have one container, so a scan job needs one 512Mi
+    # scanner, unlike the 7-container Cilium job behind SEC-10; scan jobs carry
+    # managed-by=trivy-operator and are never scanned themselves.
+    targetNamespaces: "taskflow,abuseipdb,trivy-system"
     trivy:
       ignoreUnfixed: false
       storageClassEnabled: true
