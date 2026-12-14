@@ -1,7 +1,8 @@
 # PostgreSQL exporter — scrapes the TaskFlow Postgres instance directly (no app
 # change required) and exposes /metrics on :9187 for the ServiceMonitor in
-# gitops/monitoring/app. Uses the SAME SOPS-encrypted db-secret the backend uses,
-# so the DB password is never duplicated.
+# gitops/monitoring/app. Logs in as postgres_exporter (pg_monitor only, no access
+# to application tables; SEC-03, scripts/postgres/roles.sql) with the
+# taskflow-db-exporter Secret from taskflow-db-roles-secrets.yaml.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -60,13 +61,18 @@ spec:
             # characters (@, :, /, ?, #, %) in a rotated password are URL-encoded
             # safely by postgres_exporter's url.UserPassword builder. The user and
             # password env vars are not deprecated (they carry secrets, so no flag).
+            # pg_monitor covers every collector enabled above, including the
+            # query text in pg_stat_statements (pg_read_all_stats).
             - name: DATA_SOURCE_USER
-              value: "postgres"
+              valueFrom:
+                secretKeyRef:
+                  name: taskflow-db-exporter
+                  key: username
             - name: DATA_SOURCE_PASS
               valueFrom:
                 secretKeyRef:
-                  name: db-secret
-                  key: POSTGRES_PASSWORD
+                  name: taskflow-db-exporter
+                  key: password
           ports:
             - containerPort: 9187
               name: metrics

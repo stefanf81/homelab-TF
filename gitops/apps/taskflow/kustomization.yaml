@@ -5,6 +5,7 @@ resources:
   - configmap.yaml
   - taskflow-secrets.yaml
   - taskflow-jwt-secrets.yaml
+  - taskflow-db-roles-secrets.yaml
   - backend.yaml
   - backend-waf.yaml
   - backend-pdb.yaml
