@@ -5,9 +5,27 @@ VMAlert and writes their results to VMSingle. This supplies the precomputed
 CPU/memory/workload series used by the bundled Kubernetes dashboards. Allow a
 few evaluation cycles after deployment for dependent rules and rate windows.
 
-**Notifications are still disabled:** Alertmanager is off and VMAlert uses
-`notifier.blackhole=true`. Enabling rule evaluation is not an alerting rollout;
-external alert delivery remains a separate task.
+**Notifications (REL-01).** VMAlert sends every firing alert to a single
+VMAlertmanager. Its routing tree is in `release.yaml` (`alertmanager.config`):
+alerts with `severity="critical"` or `notify="true"` go to the `phone` webhook,
+everything else (most bundled rules, until tuned) and `Watchdog` go to
+`blackhole`. The webhook URL is read with `url_file` from the SOPS Secret
+`alertmanager-receivers` (`alertmanager-secrets.yaml`); the committed value is a
+placeholder on a closed local port, so nothing is delivered until it is set:
+
+```bash
+sops gitops/monitoring/platform/alertmanager-secrets.yaml   # phone-url: https://ntfy.sh/<topic>?template=alertmanager
+```
+
+Test the path end to end with a synthetic alert (expires after 5 minutes):
+
+```bash
+kubectl -n monitoring port-forward svc/vmalertmanager-victoria-metrics-k8s-stack 9093 &
+curl -s -XPOST localhost:9093/api/v2/alerts -H 'Content-Type: application/json' -d \
+  "[{\"labels\":{\"alertname\":\"DeliveryTest\",\"severity\":\"critical\"},\"endsAt\":\"$(date -u -v+5M +%FT%TZ)\"}]"
+```
+
+Logging pipeline rules are in `../logging/alert-rules.yaml`.
 
 ## Persistent vmagent queue
 

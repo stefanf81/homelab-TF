@@ -8,3 +8,4 @@ resources:
   - loki-datasource.yaml
   - dashboards
   - vmservicescrapes.yaml
+  - alert-rules.yaml

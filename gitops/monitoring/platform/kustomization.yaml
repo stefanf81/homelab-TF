@@ -4,6 +4,7 @@ resources:
   - namespace.yaml
   - repository.yaml
   - grafana-secrets.yaml
+  - alertmanager-secrets.yaml
   - release.yaml
   - routes.yaml
   - metrics-server-repository.yaml

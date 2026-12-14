@@ -31,14 +31,14 @@ spec:
     # Trimmed stack for a 12 GiB single-node homelab. Replaces Prometheus with
     # the dramatically lighter VictoriaMetrics (VMSingle + vmagent).
     # ---------------------------------------------------------------------
-    # Evaluate the recording rules required by the bundled Kubernetes dashboards.
-    # Alert delivery remains intentionally disabled (no Alertmanager/notifier).
+    # Evaluates the recording rules the bundled dashboards need and every alerting
+    # rule (bundled defaults plus the VMRules in this repo, selectAllByDefault).
+    # With alertmanager.enabled the chart points vmalert's notifier at the
+    # VMAlertmanager below; `notifier.blackhole` must stay unset (REL-01).
     vmalert:
       enabled: true
       spec:
         evaluationInterval: 60s
-        extraArgs:
-          notifier.blackhole: "true"
         # Measured peak 36Mi (7d to 2026-10-20).
         resources:
           requests:
@@ -47,8 +47,66 @@ spec:
           limits:
             cpu: 200m
             memory: 128Mi
+    # Alert delivery (REL-01). The chart renders `config` below into the
+    # VMAlertmanager config Secret, so the routing tree stays reviewable in Git;
+    # only receiver URLs are secret. They live in the SOPS-encrypted
+    # alertmanager-receivers Secret (alertmanager-secrets.yaml), mounted by
+    # `spec.secrets` at /etc/vm/secrets/alertmanager-receivers/ and read with
+    # url_file, so a new URL needs only `sops gitops/monitoring/platform/
+    # alertmanager-secrets.yaml`: Alertmanager reads url_file per notification,
+    # and the kubelet refreshes the mounted Secret within about a minute.
     alertmanager:
-      enabled: false
+      enabled: true
+      spec:
+        replicaCount: 1
+        secrets:
+          - alertmanager-receivers
+        # No PVC: silences and the notification log live in an emptyDir. A pod
+        # restart forgets silences and may re-send open alerts once; acceptable
+        # for one replica, and it spares the NVMe another always-written volume.
+        resources:
+          requests:
+            cpu: 10m
+            memory: 48Mi
+          limits:
+            memory: 128Mi
+      config:
+        route:
+          # Unmatched alerts (most bundled kube/vm rules) are evaluated and visible
+          # in vmalert, but not delivered until they have been tuned for this
+          # cluster. Delivered: every severity=critical alert and anything that
+          # sets notify="true" (the homelab VMRules).
+          receiver: blackhole
+          group_by: [alertname, namespace]
+          group_wait: 30s
+          group_interval: 5m
+          repeat_interval: 4h
+          routes:
+            # Always firing. Goes to a dead-man's switch once one exists: add a
+            # `deadman` receiver with url_file .../alertmanager-receivers/deadman-url,
+            # group_interval 1m, repeat_interval 2m, send_resolved false.
+            - matchers: ['alertname=~"Watchdog|InfoInhibitor"']
+              receiver: blackhole
+            - matchers: ['notify="true"']
+              receiver: phone
+            - matchers: ['severity="critical"']
+              receiver: phone
+        inhibit_rules:
+          # A critical alert silences the warning of the same name and scope.
+          - source_matchers: ['severity="critical"']
+            target_matchers: ['severity="warning"']
+            equal: [alertname, namespace]
+        receivers:
+          - name: blackhole
+          - name: phone
+            webhook_configs:
+              # ntfy: https://ntfy.sh/<long-random-topic>?template=alertmanager
+              # (or any Alertmanager-compatible webhook). The committed value is a
+              # local placeholder that refuses connections, so nothing leaves the
+              # cluster until a real URL is set with `sops`.
+              - url_file: /etc/vm/secrets/alertmanager-receivers/phone-url
+                send_resolved: true
+                max_alerts: 20
     kube-state-metrics:
       enabled: true
       # Homelab-sized resource budget — kube-state-metrics is extremely lean.

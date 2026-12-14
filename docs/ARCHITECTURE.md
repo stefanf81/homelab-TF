@@ -582,7 +582,7 @@ The architectural limits below are the headline items; [`BACKLOG.md`](BACKLOG.md
 | Multi-node HA | Single k3s node | Add worker nodes via additional Proxmox VMs |
 | Backend scaling | Intentionally single replica | Local SSE connections and the current database connection budget are not multi-replica safe; add distributed event fan-out and connection pooling before autoscaling. |
 | Backup strategy | None configured in this repo. The VM's root disk (k3s datastore) is only protected from accidental `tofu destroy` by `prevent_destroy`; Proxmox CSI attaches PVC disks with `backup=0`, so a VM backup would not include Postgres, Grafana or VictoriaMetrics data | Scheduled vzdump/PBS VM backups to a target off the host SSD, plus `pg_dump`/CSI backups for Postgres (REL-02) |
-| Alerting | None: vmalert evaluates only the bundled recording rules (`notifier.blackhole`), Alertmanager is disabled, and there are no alerting rules, Flux notification `Alert`s or dead-man's switch | Add an Alertmanager/notification target and alert rules (REL-01) |
+| Alerting | Partial: vmalert sends to one VMAlertmanager, which delivers critical and `notify="true"` alerts (logging pipeline rules) to a webhook whose URL is still a placeholder; no dead-man's switch, Flux notification `Alert`s or external probe | Set the receiver URL, add the remaining rules and a dead-man's switch (REL-01) |
 | Egress control | Only the two WAFs, `abuseipdb-sync` and Renovate have egress allow-lists; every other pod (backend, data tier, monitoring, …) has unrestricted egress | Per-namespace egress policies (SEC-04) |
 | k3s hardening | No `secrets-encryption` and no API audit log in the k3s config; no automated node reboots or k3s upgrades | SEC-02, SEC-15, REL-08 |
 

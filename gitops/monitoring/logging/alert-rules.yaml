@@ -1,0 +1,145 @@
+# Logging pipeline alerts (REL-01). vmalert picks VMRules up from every namespace
+# (selectAllByDefault); Alertmanager delivers anything with notify="true"
+# (gitops/monitoring/platform/release.yaml).
+#
+# Thresholds are from the live metrics, 2026-12-14:
+# - Alloy dropped 894,746 entries (264 MB) between 2026-12-01 16:00 and 2026-12-03
+#   09:00 UTC (reason ingester_error) and nobody noticed. AlloyDroppedEntries fires
+#   on that history (1,995 drops in one 5m window); zero drops since.
+# - Alloy sends 504-1,700+ entries per 10 minutes even at night, so 0 is an outage.
+# - Batch retries peaked at 8 per 10 minutes over 7 days.
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMRule
+metadata:
+  name: logging-pipeline
+  namespace: monitoring
+spec:
+  groups:
+    - name: logging-pipeline
+      interval: 60s
+      rules:
+        # ---- Alloy (collector) ------------------------------------------------
+        - alert: AlloyDroppedEntries
+          expr: |
+            sum by (reason) (increase(loki_write_dropped_entries_total{job="alloy"}[5m])) > 0
+          labels:
+            severity: critical
+            notify: "true"
+          annotations:
+            summary: Alloy is dropping log entries ({{ $labels.reason }})
+            description: >-
+              {{ $value | humanize }} entries dropped in the last 5 minutes, reason
+              {{ $labels.reason }}. Dropped entries are lost for good. Check Loki
+              (up, memory, ingestion limits) and the Logging pipeline dashboard.
+
+        - alert: AlloyIngestionStalled
+          expr: |
+            sum(increase(loki_write_sent_entries_total{job="alloy"}[10m])) == 0
+          for: 2m
+          labels:
+            severity: critical
+            notify: "true"
+          annotations:
+            summary: Alloy has not delivered a log entry to Loki for 10+ minutes
+            description: >-
+              Entries pile up in the WAL on the alloy-data PVC (1Gi) and are lost
+              once it fills or segments pass 30m. Check Loki and Alloy's logs.
+
+        - alert: AlloyExcessiveRetries
+          expr: |
+            sum(increase(loki_write_batch_retries_total{job="alloy"}[10m])) > 15
+          for: 10m
+          labels:
+            severity: warning
+            notify: "true"
+          annotations:
+            summary: Alloy is retrying Loki pushes ({{ $value | humanize }} in 10m)
+            description: >-
+              Loki is rejecting or timing out pushes. Normal is at most 8 per 10
+              minutes; sustained retries precede dropped entries.
+
+        - alert: AlloyDown
+          expr: |
+            up{job="alloy"} == 0 or absent(up{job="alloy"})
+          for: 3m
+          labels:
+            severity: critical
+            notify: "true"
+          annotations:
+            summary: Alloy is down or not scraped
+            description: No logs are collected while Alloy is down.
+
+        # ---- Loki (store) -----------------------------------------------------
+        - alert: LokiDown
+          expr: |
+            up{job="loki"} == 0 or absent(up{job="loki"})
+          for: 3m
+          labels:
+            severity: critical
+            notify: "true"
+          annotations:
+            summary: Loki is down or not scraped
+            description: Alloy buffers in its WAL for up to 30 minutes, then drops entries.
+
+        - alert: LokiHighMemory
+          expr: |
+            max by (pod) (container_memory_working_set_bytes{namespace="monitoring",container="loki"})
+              / on (pod)
+            max by (pod) (kube_pod_container_resource_limits{namespace="monitoring",container="loki",resource="memory"})
+              > 0.85
+          for: 10m
+          labels:
+            severity: warning
+            notify: "true"
+          annotations:
+            summary: Loki at {{ $value | humanizePercentage }} of its memory limit
+            description: >-
+              Above 85 % for 10 minutes. GOMEMLIMIT is 85 % of the limit, so the GC
+              is already at its target and an OOM kill is next. Raise the limit in
+              loki-release.yaml or shrink the embedded results caches.
+
+        - alert: LokiWALDiskFull
+          expr: |
+            sum(increase(loki_ingester_wal_disk_full_failures_total{job="loki"}[5m])) > 0
+          labels:
+            severity: critical
+            notify: "true"
+          annotations:
+            summary: Loki cannot write its WAL (disk full)
+            description: Free space on storage-loki-0 or lower retention_period.
+
+        - alert: LokiChunkFlushFailures
+          expr: |
+            sum(increase(loki_ingester_chunks_flush_failures_total{job="loki"}[15m])) > 0
+          for: 15m
+          labels:
+            severity: warning
+            notify: "true"
+          annotations:
+            summary: Loki fails to flush chunks to storage
+            description: Chunks stay in memory and in the WAL until a flush succeeds.
+
+        # ---- Storage of both --------------------------------------------------
+        - alert: LoggingPVCAlmostFull
+          expr: |
+            kubelet_volume_stats_available_bytes{job="kubelet",persistentvolumeclaim=~"storage-loki-0|alloy-data"}
+              / kubelet_volume_stats_capacity_bytes{job="kubelet",persistentvolumeclaim=~"storage-loki-0|alloy-data"}
+              < 0.20
+          for: 15m
+          labels:
+            severity: warning
+            notify: "true"
+          annotations:
+            summary: "{{ $labels.persistentvolumeclaim }} has {{ $value | humanizePercentage }} free"
+
+        - alert: LoggingPVCFull
+          expr: |
+            kubelet_volume_stats_available_bytes{job="kubelet",persistentvolumeclaim=~"storage-loki-0|alloy-data"}
+              / kubelet_volume_stats_capacity_bytes{job="kubelet",persistentvolumeclaim=~"storage-loki-0|alloy-data"}
+              < 0.10
+          for: 5m
+          labels:
+            severity: critical
+            notify: "true"
+          annotations:
+            summary: "{{ $labels.persistentvolumeclaim }} has {{ $value | humanizePercentage }} free"
