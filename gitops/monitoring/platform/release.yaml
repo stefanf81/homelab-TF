@@ -171,7 +171,9 @@ spec:
     # Drop apiserver histograms no dashboard or recording rule reads (~58k series).
     # Kept: apiserver_request_sli_duration_seconds_bucket (burn-rate/availability
     # rules), workqueue_queue_duration_seconds_bucket (apiserver dashboard) and all
-    # _count/_sum series. The endpoint list replaces the chart default, so it is
+    # _count/_sum series. scheduler_plugin_execution_duration_seconds and
+    # workqueue_work_duration_seconds buckets (1,155 + 979 series, ~6.1M samples/day)
+    # were added 2026-12-14 after checking all 31 dashboards and 243 rules. The endpoint list replaces the chart default, so it is
     # repeated in full. All of these except apiserver_request_duration_seconds are
     # also turned off at the source by the k3s `disabled-metrics` flag
     # (modules/proxmox/main.tf, NODE_HOST_TUNING.md §3.7). The drop stays for nodes
@@ -197,7 +199,7 @@ spec:
                   regex: kubelet_.+
                 - action: drop
                   source_labels: [__name__]
-                  regex: (etcd_request_duration_seconds|apiserver_request_duration_seconds|apiserver_watch_events_dispatch_duration_seconds|apiserver_watch_list_duration_seconds|apiserver_request_body_size_bytes|apiserver_storage_list_duration_seconds|apiserver_watch_cache_read_wait_seconds|apiserver_watch_cache_initialization_duration_seconds|apiserver_response_sizes|apiserver_watch_events_sizes)_bucket
+                  regex: (etcd_request_duration_seconds|apiserver_request_duration_seconds|apiserver_watch_events_dispatch_duration_seconds|apiserver_watch_list_duration_seconds|apiserver_request_body_size_bytes|apiserver_storage_list_duration_seconds|apiserver_watch_cache_read_wait_seconds|apiserver_watch_cache_initialization_duration_seconds|apiserver_response_sizes|apiserver_watch_events_sizes|scheduler_plugin_execution_duration_seconds|workqueue_work_duration_seconds)_bucket
 
     # CoreDNS is scraped by the custom `coredns` VMServiceScrape in
     # gitops/monitoring/app/vmservicescrapes.yaml. The stack's own scrape selects

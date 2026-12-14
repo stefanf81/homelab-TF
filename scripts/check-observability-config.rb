@@ -85,6 +85,23 @@ class ObservabilityConfigTest < Minitest::Test
     refute_includes disabled, 'apiserver_request_duration_seconds'
   end
 
+  # The apiserver bucket drop must cover the unused histograms and spare the ones
+  # the burn-rate rules and the apiserver dashboard read (and all _sum/_count).
+  def test_apiserver_bucket_drop_keeps_used_histograms
+    endpoint = values('gitops/monitoring/platform/release.yaml').dig('kubeApiServer', 'vmScrape', 'spec', 'endpoints').first
+    rule = endpoint.fetch('metricRelabelConfigs').find { |r| r['action'] == 'drop' && r['regex'].end_with?('_bucket') }
+    refute_nil rule
+    pattern = Regexp.new("\\A(?:#{rule.fetch('regex')})\\z")
+    %w[scheduler_plugin_execution_duration_seconds_bucket workqueue_work_duration_seconds_bucket].each do |name|
+      assert_match pattern, name, "#{name} should be dropped"
+    end
+    %w[apiserver_request_sli_duration_seconds_bucket workqueue_queue_duration_seconds_bucket
+       workqueue_work_duration_seconds_sum workqueue_work_duration_seconds_count
+       scheduler_plugin_execution_duration_seconds_count].each do |name|
+      refute_match pattern, name, "#{name} is used and must be kept"
+    end
+  end
+
   def test_falco_exceptions_are_exact_client_tuples_on_one_rule
     config = values('gitops/infrastructure/controllers/falco/release.yaml')
     rules = YAML.safe_load(config.fetch('customRules').fetch('homelab-api-clients.yaml'))
