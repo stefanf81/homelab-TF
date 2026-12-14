@@ -92,6 +92,14 @@
       "depNameTemplate": "k3s-io/k3s"
     },
     {
+      "description": "Update the actionlint release and the SHA-256 of its linux_amd64 tarball together in validate-workflows.yaml (github-release-attachments reads both from the release's checksums file).",
+      "customType": "regex",
+      "managerFilePatterns": ["/^\\.github/workflows/validate-workflows\\.yaml$/"],
+      "matchStrings": ["# actionlint-release: tracked by the dedicated regex manager in \\.github/renovate\\.json\\s+ACTIONLINT_VERSION: \\\"(?<currentValue>v[^\\\"]+)\\\"\\s+ACTIONLINT_LINUX_AMD64_SHA256: \\\"(?<currentDigest>[a-f0-9]{64})\\\""],
+      "depNameTemplate": "rhysd/actionlint",
+      "datasourceTemplate": "github-release-attachments"
+    },
+    {
       "description": "Update the zizmor image tag and digest together in validate-workflows.yaml",
       "customType": "regex",
       "managerFilePatterns": [

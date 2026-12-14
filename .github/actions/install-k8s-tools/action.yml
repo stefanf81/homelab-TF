@@ -1,0 +1,47 @@
+name: Install kubectl and Helm
+description: >-
+  Install pinned kubectl (with its embedded Kustomize) and Helm into
+  /usr/local/bin, each checked against the SHA-256 its release publishes.
+  The versions come from mise.toml through scripts/tool-versions.sh (the
+  workflows' KUBECTL_VERSION and HELM_VERSION), so the embedded Kustomize
+  does not drift with the runner image.
+inputs:
+  kubectl-version:
+    description: kubectl version without the leading v (e.g. 1.37.4).
+    required: true
+  helm-version:
+    description: Helm version without the leading v (e.g. 4.3.3).
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Install kubectl and Helm
+      shell: bash
+      env:
+        KUBECTL_VERSION: ${{ inputs.kubectl-version }}
+        HELM_VERSION: ${{ inputs.helm-version }}
+      run: |
+        set -euo pipefail
+        for v in "$KUBECTL_VERSION" "$HELM_VERSION"; do
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::invalid version '$v'"; exit 1; }
+        done
+        work="${RUNNER_TEMP}/k8s-tools"
+        mkdir -p "$work"
+        fetch() { curl -fsSL --retry 3 --retry-all-errors -o "$1" "$2"; }
+
+        base="https://dl.k8s.io/release/v${KUBECTL_VERSION}/bin/linux/amd64"
+        fetch "$work/kubectl" "$base/kubectl"
+        fetch "$work/kubectl.sha256" "$base/kubectl.sha256"
+        echo "$(cat "$work/kubectl.sha256")  $work/kubectl" | sha256sum --check --strict
+        sudo install -m 0755 "$work/kubectl" /usr/local/bin/kubectl
+
+        base="https://get.helm.sh/helm-v${HELM_VERSION}-linux-amd64.tar.gz"
+        fetch "$work/helm.tar.gz" "$base"
+        fetch "$work/helm.tar.gz.sha256sum" "$base.sha256sum"
+        echo "$(cut -d' ' -f1 "$work/helm.tar.gz.sha256sum")  $work/helm.tar.gz" | sha256sum --check --strict
+        tar -xzf "$work/helm.tar.gz" -C "$work" linux-amd64/helm
+        sudo install -m 0755 "$work/linux-amd64/helm" /usr/local/bin/helm
+
+        rm -rf "$work"
+        kubectl version --client --output=yaml
+        helm version --short

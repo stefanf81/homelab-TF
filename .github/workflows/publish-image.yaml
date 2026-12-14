@@ -425,6 +425,8 @@ jobs:
             echo "### Published ${IMAGE}"
             echo
             echo "- Digest: \`${DIGEST}\`"
+            # Literal backticks: Markdown code spans in the summary.
+            # shellcheck disable=SC2016
             tags="$(printf ', `%s`' "${published[@]##*:}")"
             echo "- Tags: ${tags:2}"
             echo "- Signed by: \`${IDENTITY}\`"

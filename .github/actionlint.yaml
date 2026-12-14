@@ -1,0 +1,16 @@
+# actionlint configuration (https://github.com/rhysd/actionlint/blob/main/docs/config.md),
+# read by .github/workflows/validate-workflows.yaml.
+
+self-hosted-runner:
+  # GitHub-hosted, but newer than the runner labels this actionlint release
+  # knows. Listing it here is actionlint's documented way to accept a label.
+  # Remove once actionlint ships with it.
+  labels:
+    - ubuntu-26.04
+
+paths:
+  .github/workflows/publish-image.yaml:
+    ignore:
+      # `cache-mode: none` is enforced by GitHub (the job log shows
+      # "Cache mode: none") but newer than actionlint's workflow schema.
+      - 'unexpected key "cache-mode" for "workflow" section'
