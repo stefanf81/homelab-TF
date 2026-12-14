@@ -8,8 +8,8 @@ name: Publish canary
 # show up then, in the middle of a real release.
 #
 # The image (gitops/images/publish-canary) is never deployed. Every run
-# publishes a new revision tag, so the GHCR package collects one version per
-# run; prune it in the package settings when it gets long.
+# publishes a new image; the prune job then deletes canary images older than
+# 14 days (or `keep-days` when run by hand), never the one `latest` names.
 
 on:
   push:
@@ -21,6 +21,12 @@ on:
       - '.github/actions/install-trivy/**'
       - 'gitops/images/publish-canary/**'
   workflow_dispatch:
+    inputs:
+      keep-days:
+        description: Delete canary package versions older than this many days (0 keeps only the image this run publishes)
+        type: number
+        required: false
+        default: 14
 
 # A publication is never cancelled halfway (the image would be pushed but not
 # signed or tagged); a newer run waits.
@@ -50,3 +56,133 @@ jobs:
       # "already published", including on a re-run.
       tag: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
       extra-tags: latest
+
+  ###########################################################
+  # Prune old canary images
+  ###########################################################
+
+  # One image is several package versions: the index, its platform and
+  # BuildKit attestation manifests, and the cosign signature and GitHub
+  # attestations under the `sha256-<digest>` referrers tag. All of them are
+  # created in the run that publishes the image, so deleting by age removes
+  # whole images. The image `latest` names (the one just published) is
+  # protected version by version, then verified again after the deletions.
+  prune:
+    name: Prune old canary images
+    needs: publish
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      packages: write # list and delete versions of the publish-canary package
+      attestations: read # gh attestation verify (GitHub API copy)
+    env:
+      PACKAGE: publish-canary
+      OWNER: ${{ github.repository_owner }}
+      TAG: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+      IDENTITY: ${{ github.server_url }}/${{ github.repository }}/.github/workflows/publish-image.yaml@${{ github.ref }}
+      OIDC_ISSUER: https://token.actions.githubusercontent.com
+      GH_TOKEN: ${{ github.token }}
+
+    steps:
+      - name: Log in to GitHub Container Registry
+        env:
+          ACTOR: ${{ github.actor }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Delete canary versions older than the retention
+        env:
+          KEEP_DAYS_INPUT: ${{ inputs.keep-days }}
+        run: |
+          set -euo pipefail
+          keep_days="${KEEP_DAYS_INPUT:-14}"
+          [[ "$keep_days" =~ ^[0-9]{1,3}$ ]] || { echo "::error::keep-days must be 0-999, not '$keep_days'"; exit 1; }
+          owner="$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')"
+          image="ghcr.io/${owner}/${PACKAGE}"
+          case "$(gh api "users/${OWNER}" --jq .type)" in
+            User) versions="users/${OWNER}/packages/container/${PACKAGE}/versions" ;;
+            Organization) versions="orgs/${OWNER}/packages/container/${PACKAGE}/versions" ;;
+            *) echo "::error::cannot tell whether ${OWNER} is a user or an organization"; exit 1 ;;
+          esac
+          digest_of() { docker buildx imagetools inspect "$1" --format '{{json .Manifest}}' | jq -r '.digest'; }
+
+          # `latest` must be the image this run published: anything else means
+          # the tags are not what this job expects, so delete nothing.
+          latest="$(digest_of "${image}:latest")"
+          [[ "$latest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::cannot resolve ${image}:latest"; exit 1; }
+          if [[ "$(digest_of "${image}:${TAG}")" != "$latest" ]]; then
+            echo "::error::${image}:latest is not this run's image (${TAG}); nothing deleted"
+            exit 1
+          fi
+
+          # Every version the latest image needs: its index and manifests, and
+          # the referrers index with the signature and attestations.
+          referrers_tag="sha256-${latest#sha256:}"
+          protected="$latest"$'\n'
+          protected+="$(docker buildx imagetools inspect --raw "${image}@${latest}" | jq -r '.manifests[]?.digest')"$'\n'
+          protected+="$(digest_of "${image}:${referrers_tag}")"$'\n'
+          protected+="$(docker buildx imagetools inspect --raw "${image}:${referrers_tag}" | jq -r '.manifests[]?.digest')"$'\n'
+          # Index, at least one manifest, the referrers index, and the
+          # signature plus two attestations.
+          if [[ "$(grep -c '^sha256:' <<<"$protected")" -lt 6 ]]; then
+            echo "::error::found fewer versions than a signed and attested image has; nothing deleted"
+            printf '%s' "$protected"
+            exit 1
+          fi
+          echo "Protected (latest = ${TAG}):"
+          printf '%s' "$protected" | sed 's/^/  /'
+
+          cutoff="$(date -u -d "-${keep_days} days" +%s)"
+          all="$RUNNER_TEMP/versions.json"
+          echo '[]' > "$all"
+          for page in $(seq 1 50); do
+            gh api "${versions}?per_page=100&page=${page}" > "$all.page"
+            [[ "$(jq length "$all.page")" -gt 0 ]] || break
+            jq -s 'add' "$all" "$all.page" > "$all.tmp" && mv "$all.tmp" "$all"
+          done
+          echo "${PACKAGE}: $(jq length "$all") package versions"
+
+          # Decide everything before deleting anything.
+          doomed="$RUNNER_TEMP/doomed.tsv"
+          : > "$doomed"
+          while IFS=$'\t' read -r -u 3 id digest created tags; do
+            if grep -qxF "$digest" <<<"$protected"; then continue; fi
+            # Also anything tagged for the latest digest in another scheme
+            # (e.g. cosign's sha256-<hex>.sig).
+            if [[ ",${tags}" == *",${referrers_tag}."* ]]; then continue; fi
+            if [[ ",${tags}," == *",latest,"* || ",${tags}," == *",${referrers_tag},"* ]]; then
+              echo "::error::version ${id} (${digest}) carries a protected tag but is not in the protected set; nothing deleted"
+              exit 1
+            fi
+            if [[ "$(date -u -d "$created" +%s)" -lt "$cutoff" ]]; then
+              printf '%s\t%s\t%s\t%s\n' "$id" "$digest" "$created" "$tags" >> "$doomed"
+            fi
+          done 3< <(jq -r '.[] | [.id, .name, .created_at, ((.metadata.container.tags // []) | join(","))] | @tsv' "$all")
+
+          deleted=0
+          while IFS=$'\t' read -r -u 3 id digest created tags; do
+            echo "Deleting ${digest} (created ${created}${tags:+, tags ${tags}})"
+            if ! gh api -X DELETE "${versions}/${id}" --silent; then
+              echo "::error::could not delete version ${id}: the repository needs the Admin role in the ${PACKAGE} package's Manage Actions access"
+              exit 1
+            fi
+            deleted=$((deleted + 1))
+          done 3< "$doomed"
+          echo "Deleted ${deleted} version(s) older than ${keep_days} day(s)." | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # The deletions must not have touched the image `latest` names.
+      - name: Verify the kept image
+        run: |
+          set -euo pipefail
+          owner="$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')"
+          ref="ghcr.io/${owner}/${PACKAGE}:${TAG}"
+          cosign verify "$ref" --certificate-identity "$IDENTITY" --certificate-oidc-issuer "$OIDC_ISSUER" \
+            -a scan=passed > /dev/null
+          for predicate in https://slsa.dev/provenance/v1 https://cosign.sigstore.dev/attestation/vuln/v1; do
+            gh attestation verify "oci://${ref}" --repo "$GITHUB_REPOSITORY" --cert-identity "$IDENTITY" \
+              --predicate-type "$predicate" --bundle-from-oci > /dev/null
+          done
+          echo "${ref}: signature and both attestations still verify"

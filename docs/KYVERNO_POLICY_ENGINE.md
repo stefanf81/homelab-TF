@@ -235,7 +235,9 @@ WAF image cannot be verified, which under `Deny` refuses new WAF Pods. The confi
 check also asserts that both build workflows and `publish-canary.yaml` call `publish-image.yaml`
 locally and that only its `promote` job holds `id-token: write`. `publish-canary.yaml` runs the
 whole chain on `main` whenever `publish-image.yaml` or the Trivy installer changes, publishing
-`ghcr.io/stefanf81/publish-canary`, which no policy or Deployment names.
+`ghcr.io/stefanf81/publish-canary`, which no policy or Deployment names. Its `prune` job then
+deletes canary package versions older than 14 days, never those of the image `latest` names, and
+verifies that image's signature and attestations again afterwards.
 
 Design choices:
 
