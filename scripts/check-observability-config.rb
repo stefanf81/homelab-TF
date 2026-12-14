@@ -203,9 +203,10 @@ class ObservabilityConfigTest < Minitest::Test
     assert_equal %w[https://slsa.dev/provenance/v1 https://cosign.sigstore.dev/attestation/vuln/v1],
                  spec.fetch('attestations').map { |a| a.dig('intoto', 'type') }
 
-    # The identity only holds while both build workflows call this file locally
-    # (same repository, same ref) and its promote job alone can sign.
-    %w[build-taskflow-caddy-coraza build-abuseipdb-sync].each do |workflow|
+    # The identity only holds while every caller (both build workflows and the
+    # publish canary) calls this file locally (same repository, same ref) and its
+    # promote job alone can sign.
+    %w[build-taskflow-caddy-coraza build-abuseipdb-sync publish-canary].each do |workflow|
       text = File.read(File.join(ROOT, ".github/workflows/#{workflow}.yaml"))
       assert_includes text, "    uses: ./.github/workflows/publish-image.yaml\n", workflow
       refute_match(/^\s+(id-token|attestations): write/, text.split("\n  publish:\n").first, "#{workflow}: only the publish job may sign")

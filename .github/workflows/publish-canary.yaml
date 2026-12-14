@@ -1,0 +1,52 @@
+name: Publish canary
+
+# Runs the whole publication chain of .github/workflows/publish-image.yaml
+# (push by digest, Trivy, cosign signature, SLSA provenance and scan
+# attestations, verification, tags) on main whenever that chain changes. The
+# image build workflows only publish when an image revision is bumped, so a
+# broken edit to publish-image.yaml or install-trivy would otherwise first
+# show up then, in the middle of a real release.
+#
+# The image (gitops/images/publish-canary) is never deployed. Every run
+# publishes a new revision tag, so the GHCR package collects one version per
+# run; prune it in the package settings when it gets long.
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/publish-image.yaml'
+      - '.github/workflows/publish-canary.yaml'
+      - '.github/actions/install-trivy/**'
+      - 'gitops/images/publish-canary/**'
+  workflow_dispatch:
+
+# A publication is never cancelled halfway (the image would be pushed but not
+# signed or tagged); a newer run waits.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # Same shape as the build workflows' publish job: this job grants only what
+  # publish-image.yaml's jobs need, and only its promote job can sign.
+  publish:
+    name: Publish
+    if: ${{ github.ref == 'refs/heads/main' }}
+    permissions:
+      contents: read
+      packages: write # push job: push by digest; promote: signatures, attestations, tags
+      id-token: write # promote job only: the Sigstore signing certificate
+      attestations: write # promote job only: actions/attest
+    uses: ./.github/workflows/publish-image.yaml
+    with:
+      image: publish-canary
+      context: gitops/images/publish-canary
+      # Never published before, so publication is never skipped as
+      # "already published", including on a re-run.
+      tag: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+      extra-tags: latest

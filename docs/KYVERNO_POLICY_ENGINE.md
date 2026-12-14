@@ -232,8 +232,10 @@ whose digests were checked to carry all three; the earlier digests are unsigned.
 does not use the Pods' `imagePullSecrets`: the policy reads `kyverno/ghcr-pull-secret`, a
 hand-made copy of `taskflow/ghcr-pull-secret` (`gitops/FLUX_BOOTSTRAP.md` §3). Without it the
 WAF image cannot be verified, which under `Deny` refuses new WAF Pods. The config
-check also asserts that both build workflows call `publish-image.yaml` locally and that only
-its `promote` job holds `id-token: write`.
+check also asserts that both build workflows and `publish-canary.yaml` call `publish-image.yaml`
+locally and that only its `promote` job holds `id-token: write`. `publish-canary.yaml` runs the
+whole chain on `main` whenever `publish-image.yaml` or the Trivy installer changes, publishing
+`ghcr.io/stefanf81/publish-canary`, which no policy or Deployment names.
 
 Design choices:
 
