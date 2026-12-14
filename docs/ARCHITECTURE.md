@@ -334,7 +334,7 @@ Cloudflare API token.
 | Persistence | VictoriaMetrics TSDB on a **Proxmox CSI-backed PVC** (8Gi) via `vmsingle.spec.storage` (StorageClass `proxmox-csi`) |
 | Grafana auth | GitHub OAuth authentication (`auth.github`) with credentials from a **SOPS-encrypted** secret (`grafana-secrets.yaml`); Grafana UI is routed via the Gateway API (see `routes.yaml`); VictoriaMetrics UI is kept strictly internal and accessed via port-forwarding |
 | App metrics | `VMServiceScrape`s in `gitops/monitoring/app` scrape the backend (`/actuator/prometheus`), `postgres-exporter`, and `redis-exporter` |
-| DB/Redis metrics | Standalone exporter Deployments (`postgres-exporter.yaml` using `db-secret`, `redis-exporter.yaml` using `redis-secret` in `gitops/apps/taskflow`) — **no backend change required** |
+| DB/Redis metrics | Standalone exporter Deployments (`postgres-exporter.yaml` as `postgres_exporter` with `pg_monitor`, `docs/SEC03_DB_ROLES.md`, `redis-exporter.yaml` using `redis-secret` in `gitops/apps/taskflow`) — **no backend change required** |
 | Backend metrics | Spring Boot Actuator and `micrometer-registry-prometheus` expose `/actuator/prometheus`; the VMServiceScrape selects the backend's named `http` Service port. |
 | Security/denylist dashboards | Grafana `AbuseIPDB Security` (feed + sink health) and `Blocked Sources` (per-IP Cloudflare blocks from the Security Events collector and per-IP Cilium denials from the Hubble flow export shipped by Alloy to Loki). |
 
@@ -424,7 +424,8 @@ homelab-TF/
 │   ├── apps/taskflow/               # Application manifests (kustomize)
 │   │   ├── namespace.yaml           # taskflow namespace (PSA restricted) + LimitRange
 │   │   ├── configmap.yaml           # SPRING_PROFILES_ACTIVE, CORS origins, trusted-proxy/client-IP, Tomcat settings
-│   │   ├── taskflow-secrets.yaml    # SOPS-encrypted: POSTGRES_PASSWORD, SPRING_SECURITY_PASSWORD, REDIS_PASSWORD, CLOUDFLARE_API_TOKEN
+│   │   ├── taskflow-secrets.yaml    # SOPS-encrypted: POSTGRES_PASSWORD (admin only), SPRING_SECURITY_PASSWORD, REDIS_PASSWORD, CLOUDFLARE_API_TOKEN
+│   │   ├── taskflow-db-roles-secrets.yaml  # SOPS-encrypted: taskflow_app / taskflow_migrator / postgres_exporter logins
 │   │   ├── taskflow-jwt-secrets.yaml # SOPS-encrypted: APP_RSA_PRIVATE_KEY, APP_RSA_PUBLIC_KEY
 │   │   ├── backend.yaml             # Spring Boot deployment + ClusterIP service
 │   │   ├── frontend.yaml            # Angular/nginx deployment + ClusterIP service + upstream ConfigMap

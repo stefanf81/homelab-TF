@@ -107,11 +107,32 @@ spec:
                 secretKeyRef:
                   name: backend-secret
                   key: SPRING_SECURITY_PASSWORD
+            # Least privilege (SEC-03, docs/SEC03_DB_ROLES.md). The pool runs as
+            # taskflow_app (DML only); Flyway gets its own connection as
+            # taskflow_migrator, the owner of the schema objects (Spring Boot builds
+            # a separate Flyway DataSource from spring.datasource.url when
+            # spring.flyway.user is set). Neither is a superuser; postgres stays
+            # for administration through kubectl exec.
+            - name: SPRING_DATASOURCE_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: taskflow-db-app
+                  key: username
             - name: SPRING_DATASOURCE_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: db-secret
-                  key: POSTGRES_PASSWORD
+                  name: taskflow-db-app
+                  key: password
+            - name: SPRING_FLYWAY_USER
+              valueFrom:
+                secretKeyRef:
+                  name: taskflow-db-migrator
+                  key: username
+            - name: SPRING_FLYWAY_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: taskflow-db-migrator
+                  key: password
             - name: SPRING_DATA_REDIS_PASSWORD
               valueFrom:
                 secretKeyRef:
