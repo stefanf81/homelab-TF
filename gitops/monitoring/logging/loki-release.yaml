@@ -123,19 +123,22 @@ spec:
       resources:
         requests:
           cpu: 100m
-          # Steady working set ~65-80Mi; 7d peak 231Mi (2026-10-15). That peak
-          # predates the two embedded results caches above, which may hold up to
-          # 150 MB between them once warm; re-measure before lowering the limit:
+          # With both embedded results caches warm (PERF-14, measured 2026-12-14
+          # over 14d): working-set p95 147Mi, peak 463Mi (2026-12-13), RSS peak
+          # 390Mi. The request covers the p95 plus the warm caches' share, not
+          # the query peak. Re-measure with:
           # max_over_time(container_memory_working_set_bytes{namespace="monitoring",container="loki"}[14d])
-          memory: 128Mi
+          memory: 192Mi
         limits:
-          # Memory stays the protective limit (~2.2x the measured peak). The chart
-          # derives GOMEMLIMIT from it (defaults.goSettings.goMemLimitFactor 0.85
-          # -> 435MiB) and sets GOGC=80, so the GC tightens before the kernel
-          # OOM-kills the pod; neither needs an extraEnv here. No CPU limit: Loki
-          # splits a range query into parallel sub-queries, which a CPU cap
-          # serialised.
-          memory: 512Mi
+          # Memory stays the protective limit. 512Mi left 49Mi above the measured
+          # 463Mi peak (90 % of the limit); 640Mi leaves 177Mi. The chart derives
+          # GOMEMLIMIT from it (defaults.goSettings.goMemLimitFactor 0.85 ->
+          # 544MiB, was 435MiB) and sets GOGC=80, so the GC tightens before the
+          # kernel OOM-kills the pod; neither needs an extraEnv here. The caches
+          # stay at 100 + 50 MB. No CPU limit: Loki splits a range query into
+          # parallel sub-queries, which a CPU cap serialised. The LokiHighMemory
+          # alert (alert-rules.yaml) fires above 85 % of this limit.
+          memory: 640Mi
 
     # No nginx gateway. In monolithic mode it only forwarded every path to the
     # one Loki Service, so Alloy, Grafana and abuseipdb-sync now use

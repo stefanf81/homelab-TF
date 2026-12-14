@@ -64,7 +64,6 @@ Git cannot show).
 | PERF-07 | JVM flags | Partial | `-XX:+UseCompactObjectHeaders` (needs the backend image's AOT cache retrained); `/tmp` emptyDir unbounded | `gitops/apps/taskflow/backend.yaml` |
 | PERF-10 | Logging pipeline | Partial | Optional: Alloy DaemonSet reading files instead of API log streaming; VictoriaLogs | `gitops/monitoring/logging/alloy-release.yaml` |
 | PERF-13 | `GOMEMLIMIT` on `abuseipdb-sync` | Open (low) | WAFs and Jaeger have it | `gitops/platform/abuseipdb/deployment.yaml` |
-| PERF-14 | Loki memory after the embedded results caches | Verify | The recorded 231Mi peak (2026-10-15) predates the two embedded caches (up to 150 MB between them); the limit is 512Mi and the chart sets `GOMEMLIMIT=435MiB`. Once the caches have been warm for two weeks, read `max_over_time(container_memory_working_set_bytes{namespace="monitoring",container="loki"}[14d])` and raise the limit or shrink the caches if the peak is near 435Mi | `gitops/monitoring/logging/loki-release.yaml` |
 | CIL-01 | Cilium native routing (`routingMode: native`, `autoDirectNodeRoutes`) | Open | Planned window; re-check the `cilium_host` address the WAFs trust afterwards. Procedure: `reports/CILIUM_REVIEW_2026-10.md` §4.2 | `gitops/infrastructure/controllers/cilium/release.yaml` |
 | CIL-03 | `gatewayAPI.enableAlpn` (HTTP/2 from Cloudflare to Envoy) | Open | Does not need SEC-01 (`reports/NETWORK_REVIEW_2026-10.md` §2.6) | same |
 | CIL-04 | Cilium operator dashboard | Open (low) | Agent and Hubble dashboards are vendored; the operator one is not | `gitops/monitoring/app/dashboards/` |
@@ -117,3 +116,5 @@ From the 2026-12-07 review; the IDs are the rows above.
 Done and verified in code on 2026-11-21: REL-00, REL-03, REL-04, REL-06, REL-07, SEC-05,
 SEC-07, SEC-11, SEC-14a, PERF-01 to PERF-06, PERF-08, PERF-09, PERF-11, PERF-12, and the
 NETWORK_REVIEW §2.1–2.3/2.5 and CILIUM_REVIEW §4.1/4.3 items. See `git log` for the changes.
+
+Done on 2026-12-14: PERF-14 (Loki limit 640Mi after a measured 463Mi peak against 512Mi).
