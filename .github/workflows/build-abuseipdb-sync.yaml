@@ -120,10 +120,12 @@ jobs:
 
           IMAGE_TAG="${APP_VER}-${REV}"
 
-          echo "app_version=${APP_VER}" >> "$GITHUB_OUTPUT"
-          echo "go_version=${GO_VER}" >> "$GITHUB_OUTPUT"
-          echo "revision=${REV}" >> "$GITHUB_OUTPUT"
-          echo "image_tag=${IMAGE_TAG}" >> "$GITHUB_OUTPUT"
+          {
+            echo "app_version=${APP_VER}"
+            echo "go_version=${GO_VER}"
+            echo "revision=${REV}"
+            echo "image_tag=${IMAGE_TAG}"
+          } >> "$GITHUB_OUTPUT"
 
           echo "Extracted values:"
           echo "  App: ${APP_VER}"

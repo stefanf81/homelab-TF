@@ -1,5 +1,9 @@
 name: Validate workflows
 
+# actionlint (with shellcheck on every `run:` block) checks that the workflows
+# are valid: expression and type errors, unknown `needs`/output names, bad
+# shell. Its configuration is .github/actionlint.yaml.
+#
 # Security audit of the workflows and composite actions with zizmor: unpinned
 # or impostor action commits, template injection, dangerous triggers, cache
 # poisoning in publishing workflows, excessive permissions. GH_TOKEN turns on
@@ -15,6 +19,7 @@ on:
       - '.github/workflows/**'
       - '.github/actions/**'
       - '.github/zizmor.yml'
+      - '.github/actionlint.yaml'
   push:
     branches:
       - main
@@ -22,6 +27,7 @@ on:
       - '.github/workflows/**'
       - '.github/actions/**'
       - '.github/zizmor.yml'
+      - '.github/actionlint.yaml'
   workflow_dispatch:
 
 concurrency:
@@ -57,3 +63,42 @@ jobs:
             "$ZIZMOR_IMAGE" \
             --format github \
             .
+
+  actionlint:
+    name: Lint workflows (actionlint)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The release tarball is checked against a SHA-256 pinned here, not the
+      # release's own checksums file (see .github/actions/install-trivy for why).
+      # Renovate moves version and checksum together.
+      - name: Install actionlint
+        env:
+          # actionlint-release: tracked by the dedicated regex manager in .github/renovate.json
+          ACTIONLINT_VERSION: "v1.7.12"
+          ACTIONLINT_LINUX_AMD64_SHA256: "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
+        run: |
+          set -euo pipefail
+          version="${ACTIONLINT_VERSION#v}"
+          archive="actionlint_${version}_linux_amd64.tar.gz"
+          mkdir -p "$RUNNER_TEMP/actionlint"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/actionlint/$archive" \
+            "https://github.com/rhysd/actionlint/releases/download/${ACTIONLINT_VERSION}/${archive}"
+          echo "${ACTIONLINT_LINUX_AMD64_SHA256}  $RUNNER_TEMP/actionlint/$archive" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/actionlint/$archive" -C "$RUNNER_TEMP/actionlint" actionlint
+          "$RUNNER_TEMP/actionlint/actionlint" -version
+
+      # shellcheck comes with the runner image. actionlint silently skips the
+      # `run:` checks without it, so its absence fails the job instead.
+      - name: Lint workflows with actionlint
+        run: |
+          set -euo pipefail
+          shellcheck="$(command -v shellcheck)" || { echo "::error::shellcheck is not on the runner"; exit 1; }
+          "$shellcheck" --version | sed -n 2p
+          "$RUNNER_TEMP/actionlint/actionlint" -shellcheck "$shellcheck" -color

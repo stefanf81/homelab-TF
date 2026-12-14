@@ -41,10 +41,14 @@ jobs:
           persist-credentials: false
 
       # npx installs that exact version from the npm registry (integrity-checked).
+      # It runs on the runner's Node: engine-strict makes npm refuse a Node
+      # outside Renovate's `engines` range instead of running on it anyway.
       - name: renovate-config-validator --strict
+        env:
+          npm_config_engine_strict: "true"
         run: |
           set -euo pipefail
           version=$(sed -n 's|^  image: renovate/renovate:\([0-9][0-9.]*\)@sha256:.*|\1|p' gitops/platform/renovate/job/renovate-job.yaml)
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::cannot read the Renovate version from renovate-job.yaml"; exit 1; }
-          echo "Renovate ${version}"
+          echo "Renovate ${version} on Node $(node --version)"
           npx --yes --package "renovate@${version}" renovate-config-validator --strict .github/renovate.json

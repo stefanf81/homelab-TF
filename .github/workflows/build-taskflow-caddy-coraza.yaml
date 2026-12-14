@@ -117,10 +117,12 @@ jobs:
 
           IMAGE_TAG="${CADDY_VER}-coraza${CORAZA_VER}-${REV}"
 
-          echo "caddy_version=${CADDY_VER}" >> "$GITHUB_OUTPUT"
-          echo "coraza_version=${CORAZA_VER}" >> "$GITHUB_OUTPUT"
-          echo "revision=${REV}" >> "$GITHUB_OUTPUT"
-          echo "image_tag=${IMAGE_TAG}" >> "$GITHUB_OUTPUT"
+          {
+            echo "caddy_version=${CADDY_VER}"
+            echo "coraza_version=${CORAZA_VER}"
+            echo "revision=${REV}"
+            echo "image_tag=${IMAGE_TAG}"
+          } >> "$GITHUB_OUTPUT"
 
           echo "Extracted values:"
           echo "  Caddy: ${CADDY_VER}"
