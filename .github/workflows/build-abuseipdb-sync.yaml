@@ -44,6 +44,9 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+    env:
+      # No build-record artifact per run (the job log and summary keep the details).
+      DOCKER_BUILD_RECORD_UPLOAD: "false"
     outputs:
       image_tag: ${{ steps.versions.outputs.image_tag }}
       app_version: ${{ steps.versions.outputs.app_version }}
@@ -110,7 +113,6 @@ jobs:
           # (ARG GO_IMAGE=golang:<version>-alpine@sha256:<digest>), so the tests
           # below and the image build use the same toolchain version.
           GO_VER=$(sed -n 's/^ARG GO_IMAGE=golang:\([0-9][0-9.]*\)-alpine@sha256:[0-9a-f]\{64\}$/\1/p' gitops/images/abuseipdb-sync/Dockerfile)
-          REPO_OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
 
           [[ "$APP_VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid app version: $APP_VER" >&2; exit 1; }
           [[ "$REV" =~ ^r[0-9]+$ ]] || { echo "Invalid image revision: $REV" >&2; exit 1; }
@@ -120,7 +122,6 @@ jobs:
 
           echo "app_version=${APP_VER}" >> "$GITHUB_OUTPUT"
           echo "go_version=${GO_VER}" >> "$GITHUB_OUTPUT"
-          echo "repo_owner=${REPO_OWNER}" >> "$GITHUB_OUTPUT"
           echo "revision=${REV}" >> "$GITHUB_OUTPUT"
           echo "image_tag=${IMAGE_TAG}" >> "$GITHUB_OUTPUT"
 
@@ -129,7 +130,6 @@ jobs:
           echo "  Revision: ${REV}"
           echo "  Go: ${GO_VER}"
           echo "  Target tag: ${IMAGE_TAG}"
-          echo "  Repository owner: ${REPO_OWNER}"
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -146,9 +146,13 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          # Hosted runners are discarded after the job; removing the builder took 15-25s.
+          cleanup: false
 
-      # Built into the local daemon for the scan, before any registry login. The
-      # push step below rebuilds from the same cache, so it reuses these layers.
+      # Built into the local daemon for the scan, before any registry login.
+      # publish-image.yaml rebuilds the published image cold (no Actions cache),
+      # so this cache only speeds up the test builds.
       - name: Build image for scan (no push)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -164,7 +168,10 @@ jobs:
           # Own cache scope: the default `buildkit` scope is shared with the WAF image
           # build, and each gha export replaces the scope's cache.
           cache-from: type=gha,scope=abuseipdb-sync
-          cache-to: type=gha,mode=max,scope=abuseipdb-sync
+          # Written from main only: a pull request's cache is readable by that
+          # pull request alone, and the export cost more than it saved
+          # (~70s per taskflow PR run). PRs still read main's cache.
+          cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max,scope=abuseipdb-sync' || '' }}
 
       # Hard gate on the image this run would publish: HIGH/CRITICAL findings
       # with a released fix fail the build (OS packages and the Go binary's modules).
