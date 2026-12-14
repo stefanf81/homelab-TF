@@ -211,6 +211,9 @@ class ObservabilityConfigTest < Minitest::Test
       assert_includes text, "    uses: ./.github/workflows/publish-image.yaml\n", workflow
       refute_match(/^\s+(id-token|attestations): write/, text.split("\n  publish:\n").first, "#{workflow}: only the publish job may sign")
     end
+    # The canary's prune job deletes package versions; it must not be able to sign.
+    canary = YAML.load_file(File.join(ROOT, '.github/workflows/publish-canary.yaml')).fetch('jobs')
+    assert_equal({ 'packages' => 'write', 'attestations' => 'read' }, canary.dig('prune', 'permissions'))
     publish = YAML.load_file(File.join(ROOT, '.github/workflows/publish-image.yaml'))
     assert_equal({}, publish['permissions'])
     assert_equal 'none', publish['cache-mode']
