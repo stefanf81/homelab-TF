@@ -23,7 +23,7 @@ ARG COMPRESS_VERSION=v1.20.5
 # CVE-2026-128085 (fixed in v1.47.0; sdk/log switched to the 1.x line there).
 # One version for both; drop the replacements once Caddy requires v1.47.0+.
 # renovate: datasource=go depName=go.opentelemetry.io/otel/sdk
-ARG OTEL_SDK_VERSION=v1.47.0
+ARG OTEL_SDK_VERSION=v1.48.0
 # OWASP CRS and Coraza's recommended base configuration ship as files under
 # /usr/share/coraza and the WAF ConfigMaps Include them from there. They are
 # Coraza Caddy v2.7.0 embeds the latest CRS line (`crs/v4`). The ConfigMaps
@@ -39,7 +39,7 @@ ARG CRS_VERSION=v4.25.2
 # coraza-caddy): the file may use directives a newer engine introduced.
 # renovate: datasource=go depName=github.com/corazawaf/coraza-coreruleset/coraza/v3
 ARG CORAZA_CONF_VERSION=v3.8.1
-ARG IMAGE_REVISION=r20
+ARG IMAGE_REVISION=r21
 
 # Tag and digest, like the runtime image below: the tag alone is rebuilt in
 # place (new Go patch release, Alpine updates), so the same Dockerfile could
