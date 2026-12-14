@@ -58,3 +58,14 @@ data:
   # Tomcat's stock 100 made the proxy hop reconnect every 100 requests.
   SERVER_TOMCAT_KEEP_ALIVE_TIMEOUT: "60000"
   SERVER_TOMCAT_CONNECTION_TIMEOUT: "5000"
+  # --- HikariCP pool (overrides the image's 25/25) ------------------------------
+  # Fixed at 12 (minimum-idle = maximum-pool-size, as the HikariCP README and the
+  # image's own comment recommend). Production never had more than 1 active
+  # connection in 14 days (2026-12-14). Benchmark against a restored copy, 5-50
+  # concurrent users, ~118 req/s at the top: at most 11 connections active, never
+  # a pending request or timeout with 12, and the lowest mean acquire time of the
+  # three candidates (25/25, 12/12, 4/12). The elastic 4/12 pool had to open 8
+  # connections during every burst. docs/PERFORMANCE.md §2.4. Watch
+  # hikaricp_connections_pending; raise both values together if it is ever > 0.
+  SPRING_DATASOURCE_HIKARI_MINIMUMIDLE: "12"
+  SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE: "12"

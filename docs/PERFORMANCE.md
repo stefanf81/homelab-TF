@@ -64,14 +64,38 @@ so there are no fork/bgsave memory spikes. A Redis restart therefore starts with
 and the backend falls back to PostgreSQL until it warms. If that ever shows up in the
 PostgreSQL metrics, back Redis with a small Proxmox CSI PVC and `appendonly yes`.
 
-### 2.4 `max_connections=80`
+### 2.4 HikariCP pool 12/12 and `max_connections=80`
 
-The backend's HikariCP pool is fixed at 25 (`minimum-idle = maximum-pool-size`). During a
-`RollingUpdate` (`maxSurge: 1, maxUnavailable: 0`) the surge pod opens 25 connections while the
-old pod still holds 25 through its `preStop` drain, plus 2 for `postgres-exporter`: 52 > the
-old 50, which logged `FATAL: sorry, too many clients already`. 80 leaves room for that,
-Flyway migrations and an admin `psql`. Revisit the pool if the backend ever runs more than one
-replica.
+The image's prod profile fixes the pool at 25; `backend-config` overrides it to 12/12
+(`SPRING_DATASOURCE_HIKARI_MINIMUMIDLE`/`MAXIMUMPOOLSIZE`). Production used at most 1
+active connection in 14 days (2026-12-14) and opened 1,346 replacement connections a day
+keeping 25 alive.
+
+Benchmark (2026-12-14): restored copy of production, the deployed backend digest as
+`taskflow_app`, PostgreSQL 19 at 768Mi, Redis; k6 closed model (0.2-0.6 s think time)
+mixing catalog, barbers, ratings, shop, busy-slots, admin listing and bookings; 5, 15, 30
+and 50 users (up to ~118 req/s); fresh database per run, two runs per configuration. The
+backend ran x86-emulated on a Mac (start-up ~40 s against ~6 s on the node), so absolute
+latencies are pessimistic; the comparison is what counts.
+
+| Pool | Max active | Pending / timeouts / 5xx | Connections opened under load | Mean acquire | PostgreSQL memory peak | p95 at 30 / 50 users |
+|---|---|---|---|---|---|---|
+| 25/25 (image default) | 4, 11 | 0 / 0 / 0 | 0 | 2.3, 3.7 ms | 131, 174 MiB | 43-274 / 20-60 ms |
+| **12/12 (chosen)** | 4, 6 | 0 / 0 / 0 | 0 | 1.8, 1.9 ms | 119, 140 MiB | 49-60 / 14-25 ms |
+| 4/12 (elastic) | 7, 7 | 0 / 0 / 0 | 8 per run | 2.6, 2.5 ms | 129, 161 MiB | 31-88 / 16-37 ms |
+
+Throughput and bookings were equal for all three (~43 req/s over the run, ~880 bookings).
+p95 differences at 5-15 users are JIT warm-up noise (the first stages of every run) and do
+not separate the configurations. The elastic pool shrank back to 4 after 11 idle minutes,
+but grew by 8 connections at every burst; 12/12 never waited and halves the idle
+connections. If `hikaricp_connections_pending` is ever above 0, raise both values together.
+
+During a `RollingUpdate` (`maxSurge: 1, maxUnavailable: 0`) the surge pod opens its pool
+while the old pod still holds its own through the `preStop` drain: 12 + 12 + 2 exporter =
+26 (52 with the old 25-pool, which logged `FATAL: sorry, too many clients already` against
+the earlier limit of 50). `max_connections=80` stays so the pool can grow without a
+PostgreSQL restart; `taskflow_app` has `CONNECTION LIMIT 60` (`scripts/postgres/roles.sql`).
+Revisit if the backend ever runs more than one replica.
 
 ### 2.5 PostgreSQL storage
 

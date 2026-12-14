@@ -62,10 +62,12 @@ spec:
             # pooled connections + /dev/shm) inside the 768Mi cap; index builds keep 64MB.
             - "-c"
             - "autovacuum_work_mem=32MB"
-            # One backend's Hikari pool keeps 25 connections open (minimum == maximum), and
-            # a RollingUpdate (maxSurge: 1, maxUnavailable: 0) overlaps the surge pod's 25
-            # connections with the old pod's 25 connections during its preStop drain
-            # (25 + 25 + 2 postgres-exporter = 52 > 50). 80 gives clean headroom for
+            # One backend's Hikari pool keeps 12 connections open (minimum == maximum,
+            # backend-config); a RollingUpdate (maxSurge: 1, maxUnavailable: 0) overlaps
+            # the surge pod's pool with the old pod's during its preStop drain
+            # (12 + 12 + 2 postgres-exporter = 26; it was 52 with the old 25-pool, which
+            # passed the earlier limit of 50). 80 is kept so the pool can be raised
+            # without a PostgreSQL restart and leaves clean headroom for
             # rolling updates, Flyway migrations, postgres-exporter, and admin psql.
             - "-c"
             - "max_connections=80"
@@ -152,7 +154,7 @@ spec:
             # quota throttles them even on an idle node; the request guarantees the share
             # under contention. Memory request == limit (last eviction candidate). The
             # 768Mi budget covers 128Mi shared_buffers + 16Mi wal_buffers + 3×32Mi
-            # autovacuum_work_mem + ~25 pooled connections × work_mem + /dev/shm tmpfs
+            # autovacuum_work_mem + up to 25 pooled connections × work_mem + /dev/shm tmpfs
             # without risking cgroup OOM mid-commit.
             requests:
               cpu: 250m
