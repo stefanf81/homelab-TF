@@ -19,7 +19,7 @@ ruby gitops/monitoring/tests/validate-dashboard-versions-test.rb
 
 Every dashboard query (panels, collapsed rows, annotations, `label_values()` selectors) is parsed
 offline by `query-parse/` with the parser modules the cluster runs: Loki's LogQL parser (`go.mod`
-pins the deployed Loki, v3.7.10) and VictoriaMetrics' MetricsQL parser (v0.87.6, the version
+pins the deployed Loki, v3.7.11) and VictoriaMetrics' MetricsQL parser (v0.87.6, the version
 VictoriaMetrics v1.158.0 builds with, so `increase_pure` and `topk_max` are accepted where PromQL
 would reject them). It needs Go and module downloads, not Docker or a cluster:
 

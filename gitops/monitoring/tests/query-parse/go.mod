@@ -4,7 +4,7 @@ go 1.26.10
 
 require (
 	github.com/VictoriaMetrics/metricsql v0.87.6
-	github.com/grafana/loki/v3 v3.7.10
+	github.com/grafana/loki/v3 v3.7.11
 )
 
 require (
