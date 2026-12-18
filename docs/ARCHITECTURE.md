@@ -268,6 +268,8 @@ VictoriaMetrics TSDB ──▶ 8Gi Proxmox CSI PVC
 | Replicas | 1 |
 | Storage | emptyDir (ephemeral, no persistence) |
 | Memory Guard | `--maxmemory 64mb`, `noeviction` (the app's requirement: a full Redis rejects writes and the backend falls back per JVM instead of losing `revoked:*`, `rate_limit:*` or `login_failures:*` keys) |
+| Users (ACL) | `default` off; `taskflow` (backend) may run only the 17 commands it sends, on channels `taskflow:*`; `exporter` (redis_exporter's read-only set), `probe` (PING), `admin` (operator, `kubectl exec` only); hashed passwords in an in-memory ACL file written by the `write-acl` init container, so no password is on the command line |
+| Modules | None loaded (`command: ["redis-server"]` skips the image entrypoint that loads search/JSON/time series/Bloom) |
 | Resources | CPU: 50m request, no limit; Memory: 128 MiB (request = limit) |
 
 ### 5.6 Jaeger Deployment (`gitops/apps/taskflow/jaeger.yaml`)
@@ -426,6 +428,7 @@ homelab-TF/
 │   │   ├── namespace.yaml           # taskflow namespace (PSA restricted) + LimitRange
 │   │   ├── configmap.yaml           # SPRING_PROFILES_ACTIVE, CORS origins, trusted-proxy/client-IP, Tomcat settings
 │   │   ├── taskflow-secrets.yaml    # SOPS-encrypted: POSTGRES_PASSWORD (admin only), SPRING_SECURITY_PASSWORD, REDIS_PASSWORD, CLOUDFLARE_API_TOKEN
+│   │   ├── redis-acl-secrets.yaml   # SOPS-encrypted: REDIS_EXPORTER_PASSWORD, REDIS_ADMIN_PASSWORD (Redis ACL users `exporter`, `admin`)
 │   │   ├── taskflow-db-roles-secrets.yaml  # SOPS-encrypted: taskflow_app / taskflow_migrator / postgres_exporter logins
 │   │   ├── taskflow-jwt-secrets.yaml # SOPS-encrypted: APP_RSA_PRIVATE_KEY, APP_RSA_PUBLIC_KEY
 │   │   ├── backend.yaml             # Spring Boot deployment + ClusterIP service

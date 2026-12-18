@@ -154,7 +154,8 @@ If that curl returns metrics, verify the output includes `jvm_memory_used_bytes`
   (`backend-waf.yaml`), the `backend` Service and probes, and the Cilium policies
   `allow-backend-waf-to-backend` /
   `allow-vmagent-to-backend` (and therefore the VMServiceScrape) all assume 8080.
-- **Don't connect to Redis without password authentication** — Redis authentication is enabled on the cluster. The deployment injects the password from the SOPS secret into your container under `SPRING_DATA_REDIS_PASSWORD`.
+- **Don't connect to Redis without authenticating as the `taskflow` user** — Redis runs with ACL users and the `default` user is off. The deployment sets `SPRING_DATA_REDIS_USERNAME=taskflow` and injects that user's password from the SOPS secret under `SPRING_DATA_REDIS_PASSWORD`.
+- **Don't send a Redis command the `taskflow` user is not allowed** — the user may run only the commands the backend sends today (`HELLO AUTH CLIENT|SETINFO CLIENT|SETNAME PING INFO GET SET DEL INCR PTTL PEXPIRE SCAN EVAL EVALSHA PUBLISH SUBSCRIBE UNSUBSCRIBE`, channels `taskflow:*`; see `write-acl` in `gitops/apps/taskflow/redis.yaml`). A refused command is not an error for the backend: it falls back to per-JVM state and logs "Redis unavailable". Before using a new command (or a Spring Data Redis/Lettuce upgrade that sends one), add it to that list in the same change.
 - **Don't add a `/metrics` path** — Spring Boot Actuator's Prometheus endpoint is
   `/actuator/prometheus` by default; the VMServiceScrape targets exactly that.
 - **Don't require auth on `/actuator/prometheus`** (see 2.3).

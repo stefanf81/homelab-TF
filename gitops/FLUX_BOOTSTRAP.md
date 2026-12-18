@@ -128,7 +128,7 @@ flux reconcile kustomization monitoring-logging -n flux-system
 ```bash
 kubectl get pods -A
 kubectl get gateway,httproute -A
-kubectl get secret -n taskflow db-secret backend-secret redis-secret taskflow-jwt-keys cloudflare-secret
+kubectl get secret -n taskflow db-secret backend-secret redis-secret redis-acl-secret taskflow-jwt-keys cloudflare-secret
 ```
 
 ## 6. Image automation (`:latest` digest pinning) — critical gotchas
