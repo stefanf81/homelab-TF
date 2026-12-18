@@ -36,7 +36,9 @@ spec:
         - name: cloudflare-ddns
           image: favonia/cloudflare-ddns:1.18.0@sha256:345b41895a8846d74c62d30bd27e61101a754f8ab8da10c68115823883803afb
           env:
-            - name: CF_API_TOKEN
+            # CLOUDFLARE_API_TOKEN, not the deprecated CF_API_TOKEN (the image logs a
+            # notice; CF_* is only minimally supported from 2.0.0).
+            - name: CLOUDFLARE_API_TOKEN
               valueFrom:
                 secretKeyRef:
                   name: cloudflare-secret
