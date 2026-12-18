@@ -18,6 +18,21 @@ spec:
         - path:
             type: PathPrefix
             value: /
+      # Security headers the UI does not send itself (SEC-08); the same values as
+      # the shop. `set` replaces a value the upstream may send. Gateway API
+      # ResponseHeaderModifier (Cilium: HTTPRouteResponseHeaderModification).
+      filters:
+        - type: ResponseHeaderModifier
+          responseHeaderModifier:
+            set:
+              - name: Strict-Transport-Security
+                value: "max-age=31536000; includeSubDomains"
+              - name: X-Content-Type-Options
+                value: nosniff
+              - name: Referrer-Policy
+                value: strict-origin-when-cross-origin
+              - name: X-Frame-Options
+                value: DENY
       backendRefs:
         # Front the UI with the user-restricted oauth2-proxy (its built-in GitHub
         # OAuth supports no allow-list).
