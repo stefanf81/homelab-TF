@@ -1,0 +1,36 @@
+# Client authentication for postgres-db (read through `-c hba_file=` in
+# postgres-db.yaml; the image-generated pg_hba.conf in PGDATA is no longer used).
+#
+# The image default trusted every local and loopback connection and accepted any
+# role, `postgres` included, from any address with a password. Since SEC-03 no
+# workload logs in as `postgres`, so the superuser is limited to the pod itself:
+#   - Unix socket (kubectl exec, probes, scripts/postgres/apply-roles.sh): trust,
+#     as before. Reaching it already needs exec rights on the pod.
+#   - Loopback, which is where `kubectl port-forward` arrives: password required
+#     (was trust, so port-forward rights alone gave superuser).
+#   - Pod network: only the three application roles (scripts/postgres/roles.sql),
+#     any database (the exporter's --auto-discover-databases visits each one;
+#     CONNECT grants still decide). `postgres` and every other role are rejected.
+#
+# Applying a change: the file in the pod updates within about a minute, but
+# PostgreSQL rereads it only on reload, which drops no connection:
+#   kubectl -n taskflow exec deploy/postgres-db -c postgres -- \
+#     psql -X -U postgres -c 'select pg_reload_conf()'
+# then check `select * from pg_hba_file_rules where error is not null` is empty.
+# Rehearsal and rollback: docs/SEC03_DB_ROLES.md.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-hba
+  namespace: taskflow
+  labels:
+    app: postgres-db
+data:
+  pg_hba.conf: |
+    # TYPE  DATABASE  USER                                             ADDRESS        METHOD
+    local   all       all                                                             trust
+    host    all       all                                              127.0.0.1/32   scram-sha-256
+    host    all       all                                              ::1/128        scram-sha-256
+    host    all       postgres                                         all            reject
+    host    all       taskflow_app,taskflow_migrator,postgres_exporter 10.42.0.0/16   scram-sha-256
+    host    all       all                                              all            reject

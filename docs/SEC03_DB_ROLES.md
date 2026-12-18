@@ -85,7 +85,49 @@ the exporter on the Secret change. Between the script and the rollout the runnin
 pods keep their open connections; new connections fail until the rollout, so
 do both in one sitting.
 
+## Network logins: `pg_hba.conf` (2026-12-18)
+
+PostgreSQL reads client authentication from the `postgres-hba` ConfigMap
+(`gitops/apps/taskflow/postgres-hba.yaml`, `-c hba_file=` in `postgres-db.yaml`)
+instead of the image-generated `pg_hba.conf` in PGDATA, which stays on the volume
+unused. It replaces two defaults:
+
+| Path | Before | Now |
+|---|---|---|
+| Pod network, `postgres` | password | **rejected** |
+| Pod network, the three app roles | password, from any address | password, from `10.42.0.0/16` only |
+| Any other role or address | password | rejected |
+| Loopback (`kubectl port-forward` arrives here) | **trust, no password** | password |
+| Unix socket (`kubectl exec`, probes, `apply-roles.sh`) | trust | trust |
+
+So `postgres` is reachable only through the pod itself. Rejected attempts log
+`FATAL: pg_hba.conf rejects connection for host ..., user ...`.
+
+Rehearsed on 2026-12-18 with the pinned image, the Deployment's exact args, UID 70 and
+a read-only root, on a Docker network with the pod CIDR plus one outside it. The same
+results held on a fresh volume (initdb) and on an existing one (the production restart
+path):
+
+- From the pod network: `postgres` was rejected on both databases. The three app
+  roles were accepted, the exporter also on the `postgres` database. A wrong password
+  was refused.
+- From outside the pod CIDR: every role was rejected.
+- Inside the pod: the socket, `pg_isready` and loopback with a password worked;
+  loopback without a password was refused.
+- postgres_exporter v0.21.1 with `--auto-discover-databases` reported `pg_up 1` with no
+  scrape error.
+- Rollback and reload: without the `hba_file` arg PostgreSQL fell back to the PGDATA
+  file and the old behaviour. An edited file applied with `pg_reload_conf()` and no
+  restart.
+
+Changing the file later: commit it; the mounted file updates within about a minute;
+then `select pg_reload_conf()` and check `select * from pg_hba_file_rules where error is
+not null` is empty. That needs no restart. Only adding or removing the `hba_file` arg
+restarts PostgreSQL.
+
 ## Rollback
 
+0. If `pg_hba` is in place, first revert its commit (PostgreSQL restarts on the PGDATA
+   file): otherwise step 1 cannot work, because `postgres` is rejected over the network.
 1. Revert the backend and exporter commits and let Flux roll them back to `postgres`.
 2. `kubectl -n taskflow exec -i deploy/postgres-db -- psql -X -U postgres -d taskflow < scripts/postgres/rollback-roles.sql`

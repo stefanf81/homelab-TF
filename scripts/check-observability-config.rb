@@ -158,6 +158,32 @@ class ObservabilityConfigTest < Minitest::Test
     end
   end
 
+  # SEC-03: `postgres` only through the pod itself; pg_hba is first-match, so order matters.
+  def test_postgres_hba_rejects_superuser_over_the_network
+    cm = YAML.load_file(File.join(ROOT, 'gitops/apps/taskflow/postgres-hba.yaml'))
+    rules = cm.dig('data', 'pg_hba.conf').lines.map(&:split).reject { |r| r.empty? || r.first.start_with?('#') }
+    hosts = rules.select { |r| r.first == 'host' }
+    loopback = hosts.select { |r| %w[127.0.0.1/32 ::1/128].include?(r[3]) }
+    refute loopback.empty?
+    loopback.each { |r| assert_equal 'scram-sha-256', r[4], "loopback (port-forward) must need a password: #{r.join(' ')}" }
+    reject_su = hosts.index { |r| r[2] == 'postgres' && r[3] == 'all' && r[4] == 'reject' }
+    pod_net = hosts.index { |r| r[3] == '10.42.0.0/16' }
+    refute_nil reject_su, 'postgres must be rejected over the network'
+    refute_nil pod_net
+    assert_operator reject_su, :<, pod_net, 'the postgres reject must come before the pod-network rule'
+    refute_includes hosts[pod_net][2].split(','), 'postgres'
+    refute_includes hosts[pod_net][2], 'all'
+    assert_equal %w[host all all all reject], hosts.last, 'the file must end with a catch-all reject'
+
+    deploy = YAML.load_stream(File.read(File.join(ROOT, 'gitops/apps/taskflow/postgres-db.yaml'))).compact.find { |d| d['kind'] == 'Deployment' }
+    pod = deploy.dig('spec', 'template', 'spec')
+    container = pod['containers'].first
+    assert_includes container['args'], 'hba_file=/etc/postgresql/hba/pg_hba.conf'
+    assert(container['volumeMounts'].any? { |m| m['mountPath'] == '/etc/postgresql/hba' })
+    assert(pod['volumes'].any? { |v| v.dig('configMap', 'name') == 'postgres-hba' })
+    assert_includes File.read(File.join(ROOT, 'gitops/apps/taskflow/kustomization.yaml')), 'postgres-hba.yaml'
+  end
+
   def test_apiserver_bucket_drop_keeps_used_histograms
     endpoint = values('gitops/monitoring/platform/release.yaml').dig('kubeApiServer', 'vmScrape', 'spec', 'endpoints').first
     rule = endpoint.fetch('metricRelabelConfigs').find { |r| r['action'] == 'drop' && r['regex'].end_with?('_bucket') }

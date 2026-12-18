@@ -32,7 +32,7 @@ Git cannot show).
 |---|---|---|---|---|
 | SEC-01 | Origin reachable without Cloudflare (router port-forward) | Open | Cloudflare Tunnel + WAF `trusted_proxies` change + Gateway ingress policy; then close router 80/443 and retire DDNS | `gitops/apps/taskflow/cloudflare-ddns.yaml`, `gitops/infrastructure/configs/cilium/abuseipdb-ingress-deny.yaml` |
 | SEC-02 | k3s secrets encryption at rest | Open | No `secrets-encryption` in the k3s config; the plan has the live-node procedure (two restarts) | `modules/proxmox/main.tf` |
-| SEC-03 | Database least privilege (app owner role, `pg_monitor` exporter role) | Partial | Done in Git and rehearsed (`docs/SEC03_DB_ROLES.md`): `taskflow_app` pool, Flyway as `taskflow_migrator`, exporter on `pg_monitor`. Still: a migrate-only Job so the migrator credentials leave the backend pod (needs the backend image), and `pg_hba` rejecting `postgres` over the network (Option C in the remediation plan) | `scripts/postgres/`, `gitops/apps/taskflow/backend.yaml`, `postgres-exporter.yaml` |
+| SEC-03 | Database least privilege (app owner role, `pg_monitor` exporter role) | Partial | Done in Git and rehearsed (`docs/SEC03_DB_ROLES.md`): `taskflow_app` pool, Flyway as `taskflow_migrator`, exporter on `pg_monitor`. Still: a migrate-only Job so the migrator credentials leave the backend pod (needs the backend image) | `scripts/postgres/`, `gitops/apps/taskflow/backend.yaml`, `postgres-exporter.yaml` |
 | SEC-04 | Egress control, staged in Cilium audit mode (SEC-04a) | Partial | Restricted: both WAFs, both metric exporters, `abuseipdb-sync`, Renovate; Postgres, Redis and Jaeger have no egress at all. Still allow-all: backend (SMTP relay not enumerated), frontend, cloudflare-ddns, the other namespaces; no cluster-wide baseline | `gitops/apps/taskflow/namespace-default-deny.yaml`, `gitops/apps/taskflow/default-deny.yaml` |
 | SEC-06 | Image automation pushes unreviewed commits to `main` with the sync credential | Partial | PR validation exists. Still: push to `main`, one PAT for sync and push, no HelmRelease rendering in CI | `gitops/clusters/taskflow/image-automation/update-automation.yaml` |
 | SEC-08 | Security headers, Grafana session hardening | Partial | The shop (frontend nginx) and the API (Spring Security) send HSTS/nosniff/Referrer-Policy and more; the Grafana, Hubble and Kyverno routes set HSTS, nosniff and Referrer-Policy with a Gateway `ResponseHeaderModifier`. Still: no HSTS on the apex redirect (Cloudflare edge HSTS is the simplest place), no CSP on Grafana, Grafana login lifetimes unset | `gitops/apps/taskflow/http-redirect.yaml`, `gitops/monitoring/platform/release.yaml` |
@@ -83,7 +83,7 @@ From the 2026-12-07 review; the IDs are the rows above.
 
 1. REL-02 (backups), REL-01 (alerting), SEC-01 (origin without Cloudflare), SEC-02 (secrets
    encryption), SEC-06 (unreviewed pushes to `main`): each outweighs every item added that day.
-2. SEC-25, SEC-27: manifest-only changes that CI can validate.
+2. SEC-27: manifest-only changes that CI can validate.
 3. SEC-22: one test request decides whether there is anything to fix.
 4. SEC-23: needs a decision on how the admin UIs should be reachable.
 5. SEC-24 and SEC-29: OpenTofu and live-node changes, with a `tofu plan` and a node step.
@@ -119,4 +119,6 @@ request/limit on the backend), the Grafana part of SEC-23 (`auth.basic.enabled: 
 the sidecars no longer call the reload API, Reloader restarts Grafana on datasource changes).
 Also on 2026-12-18: SEC-13 (metrics-server verifies the kubelet certificate against
 `k3s-server-ca`), SEC-28 (backend WAF answers 404 outside `/api/*`), most of SEC-20
-(Jaeger read-only root, `CLOUDFLARE_API_TOKEN`, `flux-system` enforces `restricted`).
+(Jaeger read-only root, `CLOUDFLARE_API_TOKEN`, `flux-system` enforces `restricted`), the
+`pg_hba` part of SEC-03 (`postgres` rejected over the network, loopback no longer trusted;
+`docs/SEC03_DB_ROLES.md`).

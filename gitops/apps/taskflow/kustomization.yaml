@@ -19,6 +19,7 @@ resources:
   - default-deny.yaml
   - namespace-default-deny.yaml
   - postgres-db.yaml
+  - postgres-hba.yaml
   - postgres-pvc.yaml
   - redis.yaml
   - postgres-exporter.yaml
