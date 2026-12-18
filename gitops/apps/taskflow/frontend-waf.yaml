@@ -243,7 +243,7 @@ spec:
         - name: ghcr-pull-secret
       containers:
         - name: waf
-          image: ghcr.io/stefanf81/taskflow-caddy-coraza:2.11.9-coraza2.7.0-r21@sha256:c1b794f05fd3cce33dc0ffc9112ebe7eb845945c90aa0d51c955fc886cf3d9dc
+          image: ghcr.io/stefanf81/taskflow-caddy-coraza:2.11.9-coraza2.7.0-r23@sha256:5e062a3eb5a7624095c12d96e959c794585662447043432e72b7a70827b064c6
           imagePullPolicy: IfNotPresent
           env:
             # No CPU limit (below), so Go would size GOMAXPROCS for every node CPU.
