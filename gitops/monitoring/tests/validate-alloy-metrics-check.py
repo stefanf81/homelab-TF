@@ -104,18 +104,20 @@ else:
     print("  ok   only application, status, method, zone, interrupted and rule_id are metric labels")
 
 drop_pattern = re.compile(r'^loki_process_dropped_lines_total\{([^}]*)\}\s+([0-9.eE+-]+)$')
-dropped = 0
+dropped = collections.Counter()
 for line in opener.open(url, timeout=20).read().decode().splitlines():
     match = drop_pattern.match(line)
     if match:
         labels = dict(re.findall(r'(\w+)="([^"]*)"', match.group(1)))
-        if labels.get("reason") == "kyverno_legacy_api_deprecation":
-            dropped += float(match.group(2))
-expected_drops = sum(fixture["dropped"] for fixture in truth["platform"])
-if dropped == expected_drops:
-    print(f"  ok   Kyverno deprecation drop counter: {dropped:.0f}")
+        if labels.get("component_id") == "loki.process.platform":
+            dropped[labels["reason"]] += float(match.group(2))
+expected_drops = collections.Counter()
+for fixture in truth["platform"]:
+    expected_drops.update(fixture["drops"])
+if dict(dropped) == dict(expected_drops):
+    print(f"  ok   Platform drop counters: {dict(dropped)}")
 else:
-    failures.append("Kyverno drop counter")
-    print(f"  FAIL Kyverno deprecation drop counter: got {dropped}, expected {expected_drops}")
+    failures.append("platform drop counters")
+    print(f"  FAIL Platform drop counters: got {dict(dropped)}, expected {dict(expected_drops)}")
 
 sys.exit(1 if failures else 0)

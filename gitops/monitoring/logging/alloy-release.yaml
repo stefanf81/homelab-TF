@@ -441,8 +441,9 @@ spec:
 
             // Drop routine Loki table maintenance INFO lines. Keep query and
             // flush diagnostics, startup messages, warnings, and errors.
+            // Kubernetes log tails include a trailing LF or CRLF.
             stage.match {
-              selector = `{job="cluster-platform", namespace="monitoring", application="loki", container="loki"} |~ "^level=info ts=[^ ]+ caller=(index_set|tables_manager|table)[.]go:[0-9]+ (table-name=[^ ]+ )?msg=\"((finished )?uploading table [^\"]+|cleaning up unwanted indexes from table [^\"]+|(finished )?compacting table|listed files)\"( |$)"`
+              selector = `{job="cluster-platform", namespace="monitoring", application="loki", container="loki"} |~ "^level=info ts=[^ ]+ caller=(index_set|tables_manager|table)[.]go:[0-9]+ (table-name=[^ ]+ )?msg=\"((finished )?uploading table [^\"\\r\\n]+|cleaning up unwanted indexes from table [^\"\\r\\n]+|(finished )?compacting table|listed files)\"( [^\\r\\n]*)?(\\r?\\n)?$"`
               action = "drop"
               drop_counter_reason = "loki_table_maintenance"
             }

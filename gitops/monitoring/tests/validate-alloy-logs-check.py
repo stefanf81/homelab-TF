@@ -97,7 +97,7 @@ while True:
     if time.monotonic() >= deadline:
         raise AssertionError(f"missing retained platform records: {missing}")
     time.sleep(1)
-print(f"  ok   {len(platform)} platform streams: exact Kyverno deprecations dropped; other warnings, errors, callers, namespaces, containers and original ANSI bodies retained")
+print(f"  ok   {len(platform)} platform streams: targeted Kyverno and Loki noise dropped; diagnostics and original log bodies retained")
 
 # Backend console logs, plain pattern and ECS JSON (prod default): every record must arrive as
 # exactly one Loki entry. JSON lines must never be glued onto the previous record (one object per

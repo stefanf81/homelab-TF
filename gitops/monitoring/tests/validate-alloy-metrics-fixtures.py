@@ -360,11 +360,38 @@ for name, changed_labels in (
 ):
     platform.append({"name": name, "filename": name + ".log", "drop": False,
                      "labels": {**base_labels, **changed_labels}})
-for fixture in platform:
-    fixture["kept"] = retained if fixture.pop("drop") else noise + retained
-    fixture["dropped"] = len(noise) + len(retained) - len(fixture["kept"])
-    with open(f"{out_dir}/{fixture['filename']}", "w") as handle:
-        handle.write("\n".join(json.dumps({"line": line}) for line in noise + retained) + "\n")
+def write_platform_fixtures(fixtures, noise, retained, reason):
+    for fixture in fixtures:
+        fixture["kept"] = retained if fixture.pop("drop") else noise + retained
+        fixture["drops"] = {reason: len(noise) + len(retained) - len(fixture["kept"])}
+        with open(f"{out_dir}/{fixture['filename']}", "w") as handle:
+            handle.write("\n".join(json.dumps({"line": line}) for line in noise + retained) + "\n")
+
+
+write_platform_fixtures(platform, noise, retained, "kyverno_legacy_api_deprecation")
+
+# Exercise the Kubernetes tail terminators with the production Loki logfmt prefix.
+loki_prefix = "level=info ts=2026-12-18T19:25:00Z caller="
+upload = loki_prefix + 'index_set.go:86 msg="uploading table loki_index_20801"'
+compact = loki_prefix + 'tables_manager.go:284 table-name=loki_index_20805 msg="compacting table"'
+listed = loki_prefix + 'table.go:145 table-name=loki_index_20805 msg="listed files" count=3'
+loki_noise = [line + suffix for line in (upload, compact, listed) for suffix in ("", "\n", "\r\n")]
+loki_retained = [
+    upload.replace("level=info", "level=warn", 1) + "\n",
+    compact.replace("level=info", "level=error", 1) + "\r\n",
+    loki_prefix + 'flush.go:305 component=ingester msg="flushing stream"\n',
+    loki_prefix + 'metrics.go:237 component=querier msg="query stats"\n',
+    loki_prefix + 'tables_manager.go:148 msg="compactor started"\n',
+    upload + "\nERROR extra diagnostic on the same record",
+]
+loki_labels = {"job": "cluster-platform", "namespace": "monitoring", "application": "loki", "container": "loki"}
+loki_platform = [
+    {"name": "loki-maintenance", "filename": "loki-maintenance.log", "drop": True, "labels": loki_labels},
+    {"name": "loki-other-container", "filename": "loki-other-container.log", "drop": False,
+     "labels": {**loki_labels, "container": "sidecar"}},
+]
+write_platform_fixtures(loki_platform, loki_noise, loki_retained, "loki_table_maintenance")
+platform.extend(loki_platform)
 
 # TaskFlow backend console logs, captured from the real backend (prod profile, Boot 4.2) and only
 # sanitised (paths, JVM options): one plain-pattern run and one ECS JSON run (the prod default),
