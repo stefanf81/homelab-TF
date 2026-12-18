@@ -46,7 +46,7 @@ spec:
             - name: REDIS_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: redis-secret
+                  name: redis-acl-secret
                   key: REDIS_EXPORTER_PASSWORD
           ports:
             - containerPort: 9121

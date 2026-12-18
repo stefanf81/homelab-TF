@@ -71,7 +71,7 @@ spec:
               umask 077
               hash() { printf '%s' "$1" | sha256sum | cut -d' ' -f1; }
               for v in "$REDIS_PASSWORD" "$REDIS_EXPORTER_PASSWORD" "$REDIS_ADMIN_PASSWORD"; do
-                [ -n "$v" ] || { echo "a Redis password in redis-secret is empty" >&2; exit 1; }
+                [ -n "$v" ] || { echo "a Redis password in redis-secret or redis-acl-secret is empty" >&2; exit 1; }
               done
               {
                 echo "user default off"
@@ -89,12 +89,12 @@ spec:
             - name: REDIS_EXPORTER_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: redis-secret
+                  name: redis-acl-secret
                   key: REDIS_EXPORTER_PASSWORD
             - name: REDIS_ADMIN_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: redis-secret
+                  name: redis-acl-secret
                   key: REDIS_ADMIN_PASSWORD
           securityContext:
             readOnlyRootFilesystem: true

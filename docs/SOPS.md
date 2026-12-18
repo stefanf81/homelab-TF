@@ -29,18 +29,20 @@ creation_rules:
 
 ### Encrypted files
 
-All nine files are encrypted for the one recipient above.
+All eleven files are encrypted for the one recipient above.
 
 | File | Secrets |
 |---|---|
 | `gitops/apps/taskflow/taskflow-secrets.yaml` | `db-secret`, `backend-secret`, `redis-secret`, `cloudflare-secret` |
+| `gitops/apps/taskflow/redis-acl-secrets.yaml` | `redis-acl-secret` |
+| `gitops/apps/taskflow/taskflow-db-roles-secrets.yaml` | `taskflow-db-app`, `taskflow-db-migrator`, `taskflow-db-exporter` |
 | `gitops/apps/taskflow/taskflow-jwt-secrets.yaml` | `taskflow-jwt-keys` (RSA JWT key material) |
 | `gitops/infrastructure/controllers/proxmox-csi/proxmox-csi-secrets.yaml` | Proxmox CSI API credentials |
+| `gitops/monitoring/platform/alertmanager-secrets.yaml` | `alertmanager-receivers` |
 | `gitops/monitoring/platform/grafana-secrets.yaml` | Grafana admin and GitHub OAuth |
 | `gitops/platform/abuseipdb/abuseipdb-secrets.yaml` | AbuseIPDB API key and Cloudflare API token |
 | `gitops/platform/hubble-ui/hubble-ui-secrets.yaml` | Hubble UI `oauth2-proxy` GitHub OAuth |
 | `gitops/platform/policy-reporter/policy-reporter-ui-oauth-secrets.yaml` | Policy Reporter UI `oauth2-proxy` GitHub OAuth |
-| `gitops/platform/policy-reporter/policy-reporter-secrets.yaml` | Legacy, unused, but still listed in its `kustomization.yaml` |
 | `gitops/platform/renovate/job/renovate-secrets.yaml` | Renovate GitHub credentials and host rules |
 
 ### Decryption in the cluster

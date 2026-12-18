@@ -427,7 +427,8 @@ homelab-TF/
 │   ├── apps/taskflow/               # Application manifests (kustomize)
 │   │   ├── namespace.yaml           # taskflow namespace (PSA restricted) + LimitRange
 │   │   ├── configmap.yaml           # SPRING_PROFILES_ACTIVE, CORS origins, trusted-proxy/client-IP, Tomcat settings
-│   │   ├── taskflow-secrets.yaml    # SOPS-encrypted: POSTGRES_PASSWORD (admin only), SPRING_SECURITY_PASSWORD, REDIS_PASSWORD (+ REDIS_EXPORTER_PASSWORD, REDIS_ADMIN_PASSWORD), CLOUDFLARE_API_TOKEN
+│   │   ├── taskflow-secrets.yaml    # SOPS-encrypted: POSTGRES_PASSWORD (admin only), SPRING_SECURITY_PASSWORD, REDIS_PASSWORD, CLOUDFLARE_API_TOKEN
+│   │   ├── redis-acl-secrets.yaml   # SOPS-encrypted: REDIS_EXPORTER_PASSWORD, REDIS_ADMIN_PASSWORD (Redis ACL users `exporter`, `admin`)
 │   │   ├── taskflow-db-roles-secrets.yaml  # SOPS-encrypted: taskflow_app / taskflow_migrator / postgres_exporter logins
 │   │   ├── taskflow-jwt-secrets.yaml # SOPS-encrypted: APP_RSA_PRIVATE_KEY, APP_RSA_PUBLIC_KEY
 │   │   ├── backend.yaml             # Spring Boot deployment + ClusterIP service
