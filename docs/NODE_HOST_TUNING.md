@@ -366,10 +366,10 @@ recovery when many images must be pulled.
 
 ### 3.7 Memory and inode eviction, helm controller, API audit log, `disabled-metrics`, `fs.file-max` (one k3s restart)
 
-All five are in `modules/proxmox/main.tf` for new nodes. On the running node they need
-one k3s restart (~30–90 s without the API, pods keep running); do it in the same window
-as SEC-02 if that is still open. Copy the file contents from `modules/proxmox/main.tf`,
-which is the single source.
+All five are in `modules/proxmox/main.tf` for new nodes. API audit logging and the
+metric exclusions were verified on the running node on 2026-12-18. Apply any remaining
+settings in one k3s restart (~30–90 s without the API, pods keep running). Use
+`modules/proxmox/main.tf` as the source for the settings below.
 
 `disabled-metrics` (OBS-02) turns off nine apiserver histograms that nothing reads. k3s
 serves a single metrics registry on both the apiserver (`:6443/metrics`) and the kubelet
@@ -393,7 +393,8 @@ sudo k3s kubectl get --raw /metrics | wc -c   # metrics body size in bytes
 sudo k3s kubectl get --raw /metrics | grep -c '^etcd_request_duration_seconds_bucket'
 ```
 
-Expected: `evictionHard` has only `imagefs.available` and `nodefs.available` at 5 % (the k3s
+Before these settings are applied, expect `evictionHard` to have only
+`imagefs.available` and `nodefs.available` at 5 % (the k3s
 default, with **no** memory and **no** inode threshold); `df -i /` `IUse%` well below 95 %
 (otherwise the restart starts with DiskPressure: prune images first, `sudo k3s crictl rmi --prune`);
 no HelmChart objects; `fs.file-max = 2097152`; a metrics body of 11–17 MB depending on uptime
@@ -421,12 +422,36 @@ EOF
 
 # 2. audit policy: content of audit-policy.yaml from modules/proxmox/main.tf
 sudoedit /etc/rancher/k3s/audit-policy.yaml && sudo chmod 600 /etc/rancher/k3s/audit-policy.yaml
-python3 -c 'import yaml,sys; p=yaml.safe_load(open(sys.argv[1])); assert p["kind"]=="Policy" and p["rules"]; print(len(p["rules"]), "rules")' /etc/rancher/k3s/audit-policy.yaml
+sudo python3 -c 'import yaml,sys; p=yaml.safe_load(open(sys.argv[1])); assert p["kind"]=="Policy" and p["rules"]; print(len(p["rules"]), "rules")' /etc/rancher/k3s/audit-policy.yaml
 
-# 3. /etc/rancher/k3s/config.yaml: add `disable-helm-controller: true` and the
-#    `kube-apiserver-arg:` block from modules/proxmox/main.tf
+# 3. Set `disable-helm-controller: true` and merge the audit arguments and
+#    `disabled-metrics` from main.tf into one `kube-apiserver-arg:` list.
+#    Preserve unrelated arguments and never add a second YAML key.
+backup="/etc/rancher/k3s/config.yaml.bak.$(date -u +%Y%m%d-%H%M%SZ)"
+sudo cp -p /etc/rancher/k3s/config.yaml "$backup"
 sudoedit /etc/rancher/k3s/config.yaml
+sudo python3 - /etc/rancher/k3s/config.yaml <<'PY'
+import sys
+from pathlib import Path
+import yaml
 
+text = Path(sys.argv[1]).read_text()
+keys = [key.value for key, _ in yaml.compose(text).value]
+if len(keys) != len(set(keys)):
+    raise SystemExit("Duplicate top-level K3s config keys")
+
+args = yaml.safe_load(text)["kube-apiserver-arg"]
+if not isinstance(args, list) or not all(isinstance(arg, str) for arg in args):
+    raise SystemExit("kube-apiserver-arg must be a list of strings")
+names = [arg.split("=", 1)[0] for arg in args]
+if len(names) != len(set(names)):
+    raise SystemExit("Duplicate kube-apiserver-arg entries")
+PY
+```
+
+Continue only if both Python checks passed.
+
+```bash
 # 4. fs.file-max: remove the line; the running value goes back to the kernel maximum
 sudo sed -i '/^fs.file-max/d' /etc/sysctl.d/99-kubernetes.conf && sudo sysctl -w fs.file-max=9223372036854775807
 
@@ -434,10 +459,11 @@ sudo sed -i '/^fs.file-max/d' /etc/sysctl.d/99-kubernetes.conf && sudo sysctl -w
 sudo systemctl restart k3s && sudo journalctl -u k3s -f
 ```
 
-`python3` with PyYAML is part of the Ubuntu cloud image (cloud-init needs it). The check
-only catches broken YAML; a wrong field name is caught by the API server at start. If k3s
-does not come back within two minutes, the journal names the reason (`audit policy` or
-`kubelet`): remove the `kube-apiserver-arg` block or the drop-in and restart again.
+`python3` with PyYAML is part of the Ubuntu cloud image (cloud-init needs it). Run both
+checks successfully before restarting; the API server validates the policy and flags at
+startup. If k3s does not come back within two minutes, check the journal and restore
+the previous `config.yaml` from `$backup` or undo the kubelet drop-in as appropriate,
+then restart again. Keep the existing metric exclusions when rolling back audit changes.
 
 **Verify.**
 
@@ -467,9 +493,9 @@ up, it was registered earlier in the shared k3s process: remove its name from th
 VictoriaMetrics, `scrape_response_size_bytes{job="apiserver"}` drops by the same amount,
 and `up{job=~"apiserver|kubelet"}` stays `1`.
 
-Rollback: delete `50-eviction.conf`, remove the additions from `config.yaml`, put the
-`fs.file-max` line back, restart k3s. The HelmChart CRDs stay installed either way; with
-the controller off nothing acts on them.
+To roll back the full procedure, undo the `50-eviction.conf` and `fs.file-max` changes,
+restore `config.yaml` from its backup, then restart k3s. The HelmChart CRDs stay installed
+either way; with the controller off nothing acts on them.
 
 ---
 

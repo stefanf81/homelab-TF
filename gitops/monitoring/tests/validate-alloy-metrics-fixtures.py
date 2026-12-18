@@ -360,6 +360,8 @@ for name, changed_labels in (
 ):
     platform.append({"name": name, "filename": name + ".log", "drop": False,
                      "labels": {**base_labels, **changed_labels}})
+
+
 def write_platform_fixtures(fixtures, noise, retained, reason):
     for fixture in fixtures:
         fixture["kept"] = retained if fixture.pop("drop") else noise + retained
@@ -382,6 +384,7 @@ loki_retained = [
     loki_prefix + 'flush.go:305 component=ingester msg="flushing stream"\n',
     loki_prefix + 'metrics.go:237 component=querier msg="query stats"\n',
     loki_prefix + 'tables_manager.go:148 msg="compactor started"\n',
+    loki_prefix + 'index_set.go:342 msg="removing source db files" table=loki_index_20801\n',
     upload + "\nERROR extra diagnostic on the same record",
 ]
 loki_labels = {"job": "cluster-platform", "namespace": "monitoring", "application": "loki", "container": "loki"}

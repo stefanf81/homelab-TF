@@ -167,22 +167,22 @@ spec:
             - action: drop
               source_labels: [__name__]
               regex: (apiserver|etcd|scheduler|apiextensions|watch|workqueue|kine|aggregator|authentication|authorization)_.+
-            # /metrics/probes: keep probe results and the duration sum/count;
-            # no deployed rule or panel reads the individual latency buckets.
+            # Applies to all kubelet endpoints; only /metrics/probes exposes these
+            # buckets. Keep probe results and duration sum/count.
             - action: drop
               source_labels: [__name__]
               regex: prober_probe_duration_seconds_bucket
 
     # Drop apiserver histograms no dashboard or recording rule reads (~58k series).
-    # Kept: apiserver_request_sli_duration_seconds_bucket (burn-rate/availability
-    # rules), workqueue_queue_duration_seconds_bucket (apiserver dashboard) and all
-    # _count/_sum series. scheduler_plugin_execution_duration_seconds and
+    # Kept: apiserver_request_sli_duration_seconds_bucket (burn-rate, availability
+    # and dashboard p99 rules), workqueue_queue_duration_seconds_bucket (API server
+    # dashboard), and all _count/_sum series. scheduler_plugin_execution_duration_seconds and
     # workqueue_work_duration_seconds buckets (1,155 + 979 series, ~6.1M samples/day)
-    # were added 2026-12-14 after checking all 31 dashboards and 243 rules. The endpoint list replaces the chart default, so it is
-    # repeated in full. All of these except apiserver_request_duration_seconds are
-    # also turned off at the source by the k3s `disabled-metrics` flag
-    # (modules/proxmox/main.tf, NODE_HOST_TUNING.md §3.7). The drop stays for nodes
-    # that don't have the flag yet.
+    # were added 2026-12-14 after checking all 31 dashboards and 243 rules. The
+    # endpoint list replaces the chart default, so it is repeated in full.
+    # K3s `disabled-metrics` turns off nine of these families at the source
+    # (modules/proxmox/main.tf, NODE_HOST_TUNING.md §3.7). Keep the scrape filter
+    # for the other three and for nodes that do not have the flag.
     kubeApiServer:
       vmScrape:
         spec:

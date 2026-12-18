@@ -128,9 +128,19 @@ disks with `backup=0`: VM backups exclude this data (backups are REL-02 in the b
   series from the kubelet scrape, `kubelet_.+` from the apiserver scrape and ~58k unused API
   server histogram buckets (PERF-12).
 - **K3s metrics at source:** Enabled the nine `disabled-metrics` exclusions on the running
-  node on 2026-12-18. All nine were absent from both `/metrics` endpoints after restart;
-  response size fell from ~14.4 MB to ~2.9 MB per scrape immediately after restart. The
-  registry grows again with uptime. Both targets remained healthy after recovery.
+  node on 2026-12-18. The earlier post-boot baseline was ~11.7 MB per response; the
+  post-change spot check was ~5.7 MB on both endpoints as the registry warmed up. All nine
+  families were absent and both targets recovered after restart. Response size varies
+  with uptime.
+- **Kubelet probes:** Drop unused probe duration buckets while keeping probe results and
+  duration sums and counts. A spot check kept 313 of 1,549 samples per `/metrics/probes`
+  scrape.
+- **Platform logs:** Proxmox CSI runs at verbosity `2`. Alloy filters routine Loki
+  table-maintenance INFO lines while retaining warnings, errors, query and flush diagnostics.
+- **API server p99:** The dashboard uses one-minute recording rules over five-minute SLI
+  windows so long queries read the recorded percentiles instead of scanning raw buckets.
+- **24-hour follow-up (pending):** Compare K3s scrape sizes, vmagent and VMSingle CPU, and
+  CSI/Loki log volume to the pre-change baseline once a full day of data is available.
 - **Scrape intervals:** the vmagent default is 30s (the chart's 20s applied only to the bundled
   jobs that set none); the Grafana datasource sets `timeInterval: 30s`; the Postgres and Redis
   exporters scrape every 60s.

@@ -230,8 +230,8 @@ write_files:
       # Flux installs every chart; with traefik disabled nothing creates a HelmChart
       # object, so the embedded controller (and its cluster-admin install jobs) is unused.
       disable-helm-controller: true
-      # API audit log (policy above). At most 10 x 100 MB, 30 days; the API server
-      # creates the directory itself.
+      # API audit log (policy above). The API server creates the directory and
+      # rotates at 100 MB, keeping up to 10 backups for up to 30 days.
       kube-apiserver-arg:
         - "audit-policy-file=/etc/rancher/k3s/audit-policy.yaml"
         - "audit-log-path=/var/lib/rancher/k3s/server/logs/audit.log"
@@ -242,8 +242,8 @@ write_files:
         # their _bucket series). k3s serves one shared registry on both :6443 and
         # kubelet :10250 /metrics, and these nine are ~53% of it (6.2 of 11.7 MB);
         # the body grows with uptime and passed vmagent's 16 MiB scrape limit on
-        # 2026-11-19. Kept: apiserver_request_duration_seconds (dashboards) and
-        # apiserver_request_sli_duration_seconds (burn-rate rules).
+        # 2026-11-19. Kept: apiserver_request_duration_seconds (mean latency)
+        # and apiserver_request_sli_duration_seconds (burn-rate and p99 rules).
         - "disabled-metrics=etcd_request_duration_seconds,apiserver_watch_events_dispatch_duration_seconds,apiserver_watch_list_duration_seconds,apiserver_storage_list_duration_seconds,apiserver_request_body_size_bytes,apiserver_response_sizes,apiserver_watch_cache_read_wait_seconds,apiserver_watch_cache_initialization_duration_seconds,apiserver_watch_events_sizes"
 
 runcmd:

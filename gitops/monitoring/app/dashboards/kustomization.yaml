@@ -64,6 +64,9 @@ configMapGenerator:
         grafana_folder: Platform
       labels:
         grafana_dashboard: "1"
+        app.kubernetes.io/name: kube-apiserver
+        app.kubernetes.io/component: observability
+        app.kubernetes.io/part-of: taskflow-observability
   - name: kyverno-dashboard
     files:
       - kyverno.json

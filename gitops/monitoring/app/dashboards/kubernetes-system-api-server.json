@@ -5,7 +5,8 @@
   "tags": [
     "Kubernetes",
     "Prometheus",
-    "vm-k8s-stack"
+    "vm-k8s-stack",
+    "homelab"
   ],
   "annotations": {
     "list": [
@@ -1589,12 +1590,24 @@
       "version": ""
     }
   ],
-   "description": "Kubernetes API server dashboard from https://github.com/dotdc/grafana-dashboards-kubernetes (Copyright 2020 David Calvert, Apache-2.0). Modified for this cluster: the two p99 panels use the API server SLI histogram.",
+  "description": "Kubernetes API server dashboard from https://github.com/dotdc/grafana-dashboards-kubernetes (Copyright 2020 David Calvert, Apache-2.0). Modified for this cluster: the two p99 panels use the API server SLI histogram.",
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
-  "links": [],
+  "links": [
+    {
+      "title": "Dashboards",
+      "type": "dashboards",
+      "tags": [
+        "homelab"
+      ],
+      "asDropdown": true,
+      "includeVars": false,
+      "keepTime": true,
+      "icon": "dashboard"
+    }
+  ],
   "liveNow": false,
-  "refresh": "30s",
+  "refresh": "1m",
   "schemaVersion": 38,
   "style": "dark",
   "time": {
@@ -1603,6 +1616,6 @@
   },
   "timepicker": {},
   "uid": "k8s_system_apisrv",
-   "version": 23,
+  "version": 24,
   "weekStart": ""
 }
