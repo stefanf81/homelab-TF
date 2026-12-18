@@ -87,6 +87,29 @@ class ObservabilityConfigTest < Minitest::Test
 
   # The apiserver bucket drop must cover the unused histograms and spare the ones
   # the burn-rate rules and the apiserver dashboard read (and all _sum/_count).
+  # Grafana basic auth is off (SEC-23), so nothing may call its admin reload API:
+  # dashboards are re-read by the file provider, datasources are written by an init
+  # container and Reloader restarts Grafana when any datasource ConfigMap changes.
+  def test_grafana_basic_auth_off_without_reload_api
+    grafana = values('gitops/monitoring/platform/release.yaml').fetch('grafana')
+    assert_equal false, grafana.dig('grafana.ini', 'auth.basic', 'enabled')
+    assert_equal true, grafana.dig('sidecar', 'dashboards', 'skipReload')
+    assert_equal true, grafana.dig('sidecar', 'datasources', 'skipReload')
+    assert_equal true, grafana.dig('sidecar', 'datasources', 'initDatasources')
+
+    datasource_maps = Dir[File.join(ROOT, 'gitops/**/*.yaml')].flat_map do |file|
+      YAML.load_stream(File.read(file)).compact.select do |doc|
+        doc.is_a?(Hash) && doc['kind'] == 'ConfigMap' && doc.dig('metadata', 'labels', 'grafana_datasource') == '1'
+      end.map { |doc| doc.dig('metadata', 'name') }
+    end
+    datasource_maps << 'victoria-metrics-k8s-stack-grafana-ds' # rendered by the chart
+    reloads = grafana.dig('annotations', 'configmap.reloader.stakater.com/reload').to_s.split(',')
+    assert_equal datasource_maps.sort, reloads.sort, 'every grafana_datasource ConfigMap must restart Grafana'
+
+    reloader = values('gitops/infrastructure/controllers/reloader/release.yaml').fetch('reloader')
+    assert_includes reloader.fetch('namespaces'), 'monitoring'
+  end
+
   def test_apiserver_bucket_drop_keeps_used_histograms
     endpoint = values('gitops/monitoring/platform/release.yaml').dig('kubeApiServer', 'vmScrape', 'spec', 'endpoints').first
     rule = endpoint.fetch('metricRelabelConfigs').find { |r| r['action'] == 'drop' && r['regex'].end_with?('_bucket') }

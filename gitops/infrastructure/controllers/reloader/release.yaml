@@ -33,6 +33,8 @@ spec:
       namespaces:
         - taskflow
         - abuseipdb
+        # Grafana restarts on datasource ConfigMap changes (monitoring/platform).
+        - monitoring
       readOnlyRootFileSystem: true
       deployment:
         hostUsers: false

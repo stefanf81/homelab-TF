@@ -756,7 +756,7 @@ records missing an extracted request URI.
 ### Access
 
 - **URL**: `https://grafana.jokelab.dev/d/taskflow-waf`
-- **Credentials**: GitHub OAuth (login form disabled; only the allowed GitHub account gets a role); the SOPS-encrypted `grafana-admin` secret is the break-glass local admin
+- **Credentials**: GitHub OAuth (login form and HTTP basic auth disabled; only the allowed GitHub account gets a role); the SOPS-encrypted `grafana-admin` secret is the break-glass local admin once basic auth is re-enabled
 
 ### LogQL Queries
 
