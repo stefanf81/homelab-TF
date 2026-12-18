@@ -113,6 +113,17 @@ data:
             respond "healthy" 200
         }
 
+        # Only the API is proxied (SEC-28). The HTTPRoute already sends just /api
+        # here, so this answers nothing in normal traffic (0 requests outside
+        # /api/* in 7 days, 2026-12-18); it keeps /actuator and any other backend
+        # path unreachable through this WAF even if a route is widened by mistake.
+        # Logged like every request, without spending Coraza or the backend on it.
+        @outside_api not path /api/*
+        handle @outside_api {
+            log_append <client_ip {client_ip}
+            respond 404
+        }
+
         handle {
             log_append <client_ip {client_ip}
             # Late (no "<"): evaluated after downstream handlers complete, so a
