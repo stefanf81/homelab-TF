@@ -112,6 +112,52 @@ class ObservabilityConfigTest < Minitest::Test
     assert_includes reloader.fetch('namespaces'), 'monitoring'
   end
 
+  # SEC-27: the unauthenticated admin APIs of VMSingle and Loki stay closed to the
+  # pods that can reach them (including the internet-facing Grafana).
+  VMSINGLE_AUTH_FLAGS = %w[deleteAuthKey snapshotAuthKey forceMergeAuthKey forceFlushAuthKey
+                           search.resetCacheAuthKey metricNamesStatsResetAuthKey reloadAuthKey
+                           pprofAuthKey].freeze
+
+  def test_vmsingle_admin_endpoints_need_the_mounted_auth_key
+    spec = values('gitops/monitoring/platform/release.yaml').dig('vmsingle', 'spec')
+    assert_includes spec.fetch('secrets'), 'vmsingle-admin'
+    VMSINGLE_AUTH_FLAGS.each do |flag|
+      assert_equal 'file:///etc/vm/secrets/vmsingle-admin/auth-key', spec.fetch('extraArgs')[flag], "#{flag} must read the mounted key"
+    end
+    secret = YAML.load_file(File.join(ROOT, 'gitops/monitoring/platform/vmsingle-secrets.yaml'))
+    assert_equal 'vmsingle-admin', secret.dig('metadata', 'name')
+    assert secret.fetch('stringData').key?('auth-key')
+    assert_includes File.read(File.join(ROOT, 'gitops/monitoring/platform/kustomization.yaml')), 'vmsingle-secrets.yaml'
+  end
+
+  def test_loki_delete_api_is_disabled
+    limits = values('gitops/monitoring/logging/loki-release.yaml').dig('loki', 'limits_config')
+    assert_equal 'disabled', limits.fetch('deletion_mode')
+  end
+
+  # SEC-13: metrics-server verifies the kubelet serving certificate.
+  def test_metrics_server_verifies_kubelet_tls
+    args = values('gitops/monitoring/platform/metrics-server-release.yaml').fetch('args')
+    refute_includes args, '--kubelet-insecure-tls'
+    assert_includes args, '--kubelet-certificate-authority=/var/run/secrets/kubernetes.io/serviceaccount/ca.crt'
+  end
+
+  # SEC-08: every admin UI route sets the same security headers as the shop.
+  def test_admin_ui_routes_set_security_headers
+    %w[gitops/monitoring/platform/routes.yaml gitops/platform/hubble-ui/route.yaml
+       gitops/platform/policy-reporter/route.yaml].each do |path|
+      route = YAML.load_file(File.join(ROOT, path))
+      route.dig('spec', 'rules').each do |rule|
+        set = (rule['filters'] || []).select { |f| f['type'] == 'ResponseHeaderModifier' }
+                                     .flat_map { |f| f.dig('responseHeaderModifier', 'set') }
+                                     .to_h { |h| [h['name'], h['value']] }
+        assert_equal 'max-age=31536000; includeSubDomains', set['Strict-Transport-Security'], path
+        assert_equal 'nosniff', set['X-Content-Type-Options'], path
+        assert_equal 'strict-origin-when-cross-origin', set['Referrer-Policy'], path
+      end
+    end
+  end
+
   def test_apiserver_bucket_drop_keeps_used_histograms
     endpoint = values('gitops/monitoring/platform/release.yaml').dig('kubeApiServer', 'vmScrape', 'spec', 'endpoints').first
     rule = endpoint.fetch('metricRelabelConfigs').find { |r| r['action'] == 'drop' && r['regex'].end_with?('_bucket') }
