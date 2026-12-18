@@ -460,7 +460,7 @@ spec:
         # pin it so Renovate keeps both Grafana sidecars current.
         image:
           # renovate: datasource=docker depName=quay.io/kiwigrid/k8s-sidecar
-          tag: 2.14.3
+          tag: 2.18.0
         # Applies to grafana-sc-dashboard and the grafana-init-sc-datasources init container.
         # 14d peaks (2026-10-22): 96Mi / 84Mi, CPU bursts to ~40m on resync.
         resources:
