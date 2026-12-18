@@ -18,7 +18,7 @@ ARG XNET_VERSION=v0.65.0
 # Caddy 2.11.9 builds with compress v1.20.1, which has CVE-2026-116591.
 # Drop this replacement once Caddy and its plugins select a fixed version.
 # renovate: datasource=go depName=github.com/klauspost/compress
-ARG COMPRESS_VERSION=v1.20.5
+ARG COMPRESS_VERSION=v1.21.0
 # Caddy 2.11.9 builds with otel/sdk v1.46.0 and otel/sdk/log v0.22.0, which have
 # CVE-2026-128085 (fixed in v1.47.0; sdk/log switched to the 1.x line there).
 # One version for both; drop the replacements once Caddy requires v1.47.0+.
