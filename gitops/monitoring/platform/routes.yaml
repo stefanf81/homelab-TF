@@ -23,6 +23,19 @@ spec:
       # idle requests. docs/reports/NETWORK_REVIEW_2026-10.md §2.2
       timeouts:
         request: "0s"
+      # Security headers the UI does not send itself (SEC-08); the same values as
+      # the shop. `set` replaces a value the upstream may send. Gateway API
+      # ResponseHeaderModifier (Cilium: HTTPRouteResponseHeaderModification).
+      filters:
+        - type: ResponseHeaderModifier
+          responseHeaderModifier:
+            set:
+              - name: Strict-Transport-Security
+                value: "max-age=31536000; includeSubDomains"
+              - name: X-Content-Type-Options
+                value: nosniff
+              - name: Referrer-Policy
+                value: strict-origin-when-cross-origin
       backendRefs:
         - name: victoria-metrics-k8s-stack-grafana
           port: 80

@@ -51,6 +51,20 @@ spec:
   # Patch as documented for FluxInstance (`temp` is volume 0 in both controllers).
   kustomize:
     patches:
+      # Enforce the restricted Pod Security profile, not only warn (the Flux
+      # distribution sets warn/audit). All controllers already comply (server-side
+      # dry run, 2026-12-18), like every other app namespace (SEC-20).
+      - target:
+          kind: Namespace
+          name: flux-system
+        patch: |
+          apiVersion: v1
+          kind: Namespace
+          metadata:
+            name: flux-system
+            labels:
+              pod-security.kubernetes.io/enforce: restricted
+              pod-security.kubernetes.io/enforce-version: latest
       - target:
           kind: Deployment
           name: "(kustomize-controller|helm-controller)"

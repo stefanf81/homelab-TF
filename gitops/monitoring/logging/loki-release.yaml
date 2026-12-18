@@ -54,6 +54,12 @@ spec:
           admin: admin
       limits_config:
         retention_period: 720h
+        # The delete API (/loki/api/v1/delete) is unauthenticated (auth_enabled:
+        # false) and on by default once retention is enabled, so any pod that can
+        # reach :3100 (Grafana, which is internet-facing, or abuseipdb-sync) could
+        # erase logs. Nothing here uses it; `disabled` answers 403. Retention
+        # (retention_period, compactor) is separate and keeps working (SEC-27).
+        deletion_mode: disabled
         allow_structured_metadata: true
         volume_enabled: true
         # Bound stream/query cardinality and per-stream ingest so a single noisy

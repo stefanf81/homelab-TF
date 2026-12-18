@@ -234,7 +234,23 @@ spec:
             # Memory (not CPU) protects the node. No CPU limit: a cap throttled
             # background merges and multi-series dashboard queries.
             memory: 1536Mi
+        # vmsingle-secrets.yaml, mounted at /etc/vm/secrets/vmsingle-admin/.
+        secrets:
+          - vmsingle-admin
         extraArgs:
+          # Every pod in `monitoring` (including the internet-facing Grafana, which
+          # needs :8428 for queries) could call the unauthenticated admin endpoints:
+          # delete_series, snapshots, force merge/flush, cache resets, pprof (SEC-27).
+          # Each now needs ?authKey=<vmsingle-admin key>. Nothing in the cluster
+          # calls them; query, write, /metrics and /flags are not affected.
+          deleteAuthKey: "file:///etc/vm/secrets/vmsingle-admin/auth-key"
+          snapshotAuthKey: "file:///etc/vm/secrets/vmsingle-admin/auth-key"
+          forceMergeAuthKey: "file:///etc/vm/secrets/vmsingle-admin/auth-key"
+          forceFlushAuthKey: "file:///etc/vm/secrets/vmsingle-admin/auth-key"
+          search.resetCacheAuthKey: "file:///etc/vm/secrets/vmsingle-admin/auth-key"
+          metricNamesStatsResetAuthKey: "file:///etc/vm/secrets/vmsingle-admin/auth-key"
+          reloadAuthKey: "file:///etc/vm/secrets/vmsingle-admin/auth-key"
+          pprofAuthKey: "file:///etc/vm/secrets/vmsingle-admin/auth-key"
           # Fixed cache budget (not a percentage of the limit), so raising the limit
           # adds RSS headroom instead of growing the caches. 358Mi (35% of 1Gi) was
           # fully used; caches are not a process RSS cap.

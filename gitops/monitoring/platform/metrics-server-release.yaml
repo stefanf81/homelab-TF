@@ -35,7 +35,13 @@ spec:
       # renovate: datasource=docker depName=registry.k8s.io/metrics-server/metrics-server
       tag: v0.9.1
     args:
-      - --kubelet-insecure-tls
+      # Verify the kubelet's serving certificate instead of --kubelet-insecure-tls
+      # (SEC-13). k3s signs it with k3s-server-ca, the CA in every pod's
+      # service-account mount, and its SANs include the node InternalIP
+      # (192.168.50.55; `openssl s_client -verify_ip` returned 0, 2026-12-18).
+      # If a node is ever added with a different serving-cert setup, scraping
+      # that node fails with an x509 error; `kubectl top` shows it first.
+      - --kubelet-certificate-authority=/var/run/secrets/kubernetes.io/serviceaccount/ca.crt
       - --kubelet-preferred-address-types=InternalIP,ExternalIP,Hostname
     replicas: 1
     resources:
