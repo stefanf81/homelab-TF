@@ -96,6 +96,8 @@ class ObservabilityConfigTest < Minitest::Test
     assert_equal true, grafana.dig('sidecar', 'dashboards', 'skipReload')
     assert_equal true, grafana.dig('sidecar', 'datasources', 'skipReload')
     assert_equal true, grafana.dig('sidecar', 'datasources', 'initDatasources')
+    # The init container inherits watchMethod; WATCH never exits and Grafana never starts.
+    assert_equal 'LIST', grafana.dig('sidecar', 'datasources', 'watchMethod')
 
     datasource_maps = Dir[File.join(ROOT, 'gitops/**/*.yaml')].flat_map do |file|
       YAML.load_stream(File.read(file)).compact.select do |doc|

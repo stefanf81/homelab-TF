@@ -502,6 +502,9 @@ spec:
           # when one of the datasource ConfigMaps changes (annotation below).
           skipReload: true
           initDatasources: true
+          # The chart passes watchMethod to the init container too; the default
+          # WATCH never exits and blocks Grafana's start. LIST syncs once and exits.
+          watchMethod: LIST
           searchNamespace:
             - monitoring
       # Restart Grafana (Recreate, ~30 s) when a datasource ConfigMap changes; the
