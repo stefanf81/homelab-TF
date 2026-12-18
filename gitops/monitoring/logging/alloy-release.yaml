@@ -439,6 +439,14 @@ spec:
           loki.process "platform" {
             forward_to = [loki.write.local.receiver]
 
+            // Drop routine Loki table maintenance INFO lines. Keep query and
+            // flush diagnostics, startup messages, warnings, and errors.
+            stage.match {
+              selector = `{job="cluster-platform", namespace="monitoring", application="loki", container="loki"} |~ "^level=info ts=[^ ]+ caller=(index_set|tables_manager|table)[.]go:[0-9]+ (table-name=[^ ]+ )?msg=\"((finished )?uploading table [^\"]+|cleaning up unwanted indexes from table [^\"]+|(finished )?compacting table|listed files)\"( |$)"`
+              action = "drop"
+              drop_counter_reason = "loki_table_maintenance"
+            }
+
             // Kyverno (1.19 and 1.20) itself reads three deprecated legacy APIs, even with
             // no legacy policies/exceptions. Drop only their exact client-go
             // INFO warning messages, not other deprecations, warnings or errors.

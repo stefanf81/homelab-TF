@@ -55,6 +55,15 @@ configMapGenerator:
         app.kubernetes.io/name: cert-manager
         app.kubernetes.io/component: observability
         app.kubernetes.io/part-of: taskflow-observability
+  - name: kubernetes-system-api-server-dashboard
+    files:
+      - kubernetes-system-api-server.json
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        grafana_folder: Platform
+      labels:
+        grafana_dashboard: "1"
   - name: kyverno-dashboard
     files:
       - kyverno.json

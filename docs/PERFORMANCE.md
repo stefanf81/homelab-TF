@@ -127,6 +127,10 @@ disks with `backup=0`: VM backups exclude this data (backups are REL-02 in the b
 - **Cardinality:** `monitoring/platform/release.yaml` drops ~81k duplicate control-plane
   series from the kubelet scrape, `kubelet_.+` from the apiserver scrape and ~58k unused API
   server histogram buckets (PERF-12).
+- **K3s metrics at source:** Enabled the nine `disabled-metrics` exclusions on the running
+  node on 2026-12-18. All nine were absent from both `/metrics` endpoints after restart;
+  response size fell from ~14.4 MB to ~2.9 MB per scrape immediately after restart. The
+  registry grows again with uptime. Both targets remained healthy after recovery.
 - **Scrape intervals:** the vmagent default is 30s (the chart's 20s applied only to the bundled
   jobs that set none); the Grafana datasource sets `timeInterval: 30s`; the Postgres and Redis
   exporters scrape every 60s.

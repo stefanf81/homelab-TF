@@ -1,0 +1,21 @@
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMRule
+metadata:
+  name: apiserver-dashboard
+  namespace: monitoring
+spec:
+  groups:
+    - name: apiserver-dashboard
+      interval: 60s
+      rules:
+        # Evaluate once per minute so long Grafana ranges don't scan every bucket.
+        - record: job_verb:apiserver_request_sli_duration_seconds:p99
+          expr: |
+            histogram_quantile(0.99, sum by (cluster, job, verb, le) (
+              rate(apiserver_request_sli_duration_seconds_bucket{job="apiserver",verb!~"WATCH|CONNECT"}[5m])
+            )) > 0
+        - record: job_resource:apiserver_request_sli_duration_seconds:p99
+          expr: |
+            histogram_quantile(0.99, sum by (cluster, job, resource, le) (
+              rate(apiserver_request_sli_duration_seconds_bucket{job="apiserver",resource!="",verb!~"WATCH|CONNECT"}[5m])
+            )) > 0

@@ -18,6 +18,8 @@ spec:
       retries: 3
       remediateLastFailure: true
   values:
+    # Applies to the controller, node plugin and sidecars.
+    logVerbosityLevel: 2
     # Pin the controller image to the latest plugin version (chart default may lag)
     controller:
       plugin:

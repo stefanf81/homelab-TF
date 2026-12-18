@@ -167,6 +167,11 @@ spec:
             - action: drop
               source_labels: [__name__]
               regex: (apiserver|etcd|scheduler|apiextensions|watch|workqueue|kine|aggregator|authentication|authorization)_.+
+            # /metrics/probes: keep probe results and the duration sum/count;
+            # no deployed rule or panel reads the individual latency buckets.
+            - action: drop
+              source_labels: [__name__]
+              regex: prober_probe_duration_seconds_bucket
 
     # Drop apiserver histograms no dashboard or recording rule reads (~58k series).
     # Kept: apiserver_request_sli_duration_seconds_bucket (burn-rate/availability
@@ -215,6 +220,10 @@ spec:
       sources:
         kubernetes-system-coredns:
           enabled: true
+        # The local copy keeps the upstream UID and uses the SLI histogram
+        # retained by the apiserver scrape for its p99 panels.
+        kubernetes-system-api-server:
+          enabled: false
 
     # VMSingle — the TSDB
     vmsingle:
