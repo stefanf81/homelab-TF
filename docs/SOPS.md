@@ -29,7 +29,7 @@ creation_rules:
 
 ### Encrypted files
 
-All eleven files are encrypted for the one recipient above.
+All twelve files are encrypted for the one recipient above.
 
 | File | Secrets |
 |---|---|
@@ -40,6 +40,7 @@ All eleven files are encrypted for the one recipient above.
 | `gitops/infrastructure/controllers/proxmox-csi/proxmox-csi-secrets.yaml` | Proxmox CSI API credentials |
 | `gitops/monitoring/platform/alertmanager-secrets.yaml` | `alertmanager-receivers` |
 | `gitops/monitoring/platform/grafana-secrets.yaml` | Grafana admin and GitHub OAuth |
+| `gitops/monitoring/platform/vmsingle-secrets.yaml` | `vmsingle-admin` (VMSingle admin endpoints authKey) |
 | `gitops/platform/abuseipdb/abuseipdb-secrets.yaml` | AbuseIPDB API key and Cloudflare API token |
 | `gitops/platform/hubble-ui/hubble-ui-secrets.yaml` | Hubble UI `oauth2-proxy` GitHub OAuth |
 | `gitops/platform/policy-reporter/policy-reporter-ui-oauth-secrets.yaml` | Policy Reporter UI `oauth2-proxy` GitHub OAuth |
