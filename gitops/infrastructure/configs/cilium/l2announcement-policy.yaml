@@ -9,7 +9,10 @@ spec:
     matchLabels:
       topology.kubernetes.io/region: homelab
   loadBalancerIPs: true
-  externalIPs: true
+  # Off: with it on, any Service that sets spec.externalIPs could claim a LAN
+  # address by ARP. No Service uses externalIPs (checked 2026-12-18); the
+  # Gateway is a LoadBalancer IP and is unaffected (SEC-26).
+  externalIPs: false
   interfaces:
     - ^eth[0-9]+
     - ^enp[0-9]+

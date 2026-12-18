@@ -359,8 +359,9 @@ Cloudflare API token.
 - Grafana folders: Security, Taskflow and Platform; dashboard conventions are in
   `gitops/monitoring/logging/dashboards/SOURCE.md`.
 
-**Reaching the UIs:** Grafana at `https://grafana.jokelab.dev` (GitHub OAuth; the rendered
-break-glass admin Secret is `grafana-admin`). VMSingle stays internal:
+**Reaching the UIs:** Grafana at `https://grafana.jokelab.dev` (GitHub OAuth only; login
+form and HTTP basic auth are off. Break glass: the `grafana-admin` Secret after re-enabling
+basic auth, see the `auth.basic` comment in `gitops/monitoring/platform/release.yaml`). VMSingle stays internal:
 `kubectl port-forward -n monitoring svc/vmsingle-victoria-metrics-k8s-stack 8428:8428`, then
 `http://localhost:8428/vmsingle/`.
 

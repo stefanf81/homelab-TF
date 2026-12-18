@@ -243,11 +243,17 @@ spec:
             # and taskflow-critical priority does not guarantee immunity from eviction.
             # MALLOC_ARENA_MAX=2 (env above) additionally caps glibc arena padding
             # (BENCHMARKS.md §51).
+            # Ephemeral storage: the kubelet counts this container's logs (5 x 10Mi
+            # rotation) and both emptyDirs below against the pod's limit. 2560Mi =
+            # diagnostics 2Gi + tmp 256Mi + logs, so an OOM heap dump never gets the pod
+            # evicted (eviction would delete the dump). Usage is ~3MiB (2026-12-18).
             requests:
               cpu: 500m
               memory: 1536Mi
+              ephemeral-storage: 256Mi
             limits:
               memory: 2Gi
+              ephemeral-storage: 2560Mi
           startupProbe:
             httpGet:
               path: /actuator/health/liveness
@@ -275,7 +281,11 @@ spec:
             failureThreshold: 2
       volumes:
         - name: tmp-volume
-          emptyDir: {}
+          # Tomcat work dirs, hsperfdata and multipart buffering (Spring's 10MB
+          # request default): 64KiB in use (2026-12-18). Exceeding the limit evicts
+          # the pod instead of filling the node disk.
+          emptyDir:
+            sizeLimit: 256Mi
         - name: diagnostics
           # Node disk, never medium: Memory. Use a PVC if dumps must survive pod deletion.
           emptyDir:

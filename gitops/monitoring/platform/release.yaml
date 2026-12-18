@@ -382,6 +382,14 @@ spec:
             name: grafana-github-oauth
             key: clientSecret
       grafana.ini:
+        auth.basic:
+          # Off: the login form is disabled (auth below), but the local admin still
+          # answered HTTP basic auth on every API path, from the internet. GitHub
+          # OAuth is the only login. Break glass (GitHub down): `kubectl -n monitoring
+          # set env deploy/victoria-metrics-k8s-stack-grafana GF_AUTH_BASIC_ENABLED=true`,
+          # then port-forward and use the grafana-admin Secret; Flux reverts it on
+          # the next HelmRelease upgrade, or remove it by hand.
+          enabled: false
         security:
           cookie_secure: true
           # GitHub OAuth needs cross-site navigation back to Grafana.
@@ -437,7 +445,7 @@ spec:
           auto_assign_org_role: Viewer
           # Only stefanf81 can authenticate via GitHub: the role expression yields a
           # role solely for that login, and role_attribute_strict denies everyone
-          # else. The local `grafana-admin` account remains the break-glass login.
+          # else. The local `grafana-admin` account is break glass only (auth.basic above).
           role_attribute_path: "[login=='stefanf81'][0] && 'GrafanaAdmin'"
           role_attribute_strict: true
           # role_attribute_path returns GrafanaAdmin; without this flag Grafana
@@ -453,7 +461,7 @@ spec:
         image:
           # renovate: datasource=docker depName=quay.io/kiwigrid/k8s-sidecar
           tag: 2.18.0
-        # Applies to both grafana-sc-dashboard and grafana-sc-datasources.
+        # Applies to grafana-sc-dashboard and the grafana-init-sc-datasources init container.
         # 14d peaks (2026-10-22): 96Mi / 84Mi, CPU bursts to ~40m on resync.
         resources:
           requests:
@@ -461,8 +469,13 @@ spec:
             memory: 128Mi
           limits:
             memory: 256Mi
+        # No reload API calls: they authenticate with the admin password over HTTP
+        # basic auth, which grafana.ini `auth.basic` switches off (SEC-23).
         dashboards:
-          reloadURL: "http://localhost:3000/api/admin/provisioning/dashboards/reload"
+          # Grafana's file provider re-reads the dashboard folder every 30 s
+          # (provider.updateIntervalSeconds), so the reload call only saved
+          # those seconds.
+          skipReload: true
           # Grafana runs in `monitoring`; limit ConfigMap discovery to this
           # namespace instead of cluster-wide. The chart joins the list into the
           # sidecar's NAMESPACE env var (value name is `searchNamespace`).
@@ -478,15 +491,24 @@ spec:
           # The chart sets HEALTH_PORT only on the init sidecars, so both
           # long-running sidecars defaulted to 8080 in the shared pod network and
           # the second one's health server failed with "Address in use". Use the
-          # chart's own per-sidecar ports (dashboards 8084, datasources 8082).
+          # chart's own dashboards port 8084 (the datasources sidecar is now an
+          # init container, see below, and keeps the chart's init port).
           env:
             HEALTH_PORT: "8084"
         datasources:
-          reloadURL: "http://localhost:3000/api/admin/provisioning/datasources/reload"
+          # Grafana reads datasources only at start. With initDatasources the chart
+          # runs this sidecar only as an init container that writes them before
+          # Grafana starts (no long-running watcher); Reloader restarts the pod
+          # when one of the datasource ConfigMaps changes (annotation below).
+          skipReload: true
+          initDatasources: true
           searchNamespace:
             - monitoring
-          env:
-            HEALTH_PORT: "8082"
+      # Restart Grafana (Recreate, ~30 s) when a datasource ConfigMap changes; the
+      # sidecar can no longer ask it to reload them. Keep in step with the
+      # grafana_datasource ConfigMaps in `monitoring`.
+      annotations:
+        configmap.reloader.stakater.com/reload: "victoria-metrics-k8s-stack-grafana-ds,taskflow-waf-loki-datasource"
       # Grafana is exposed via an HTTPRoute on the public Gateway
       ingress:
         enabled: false

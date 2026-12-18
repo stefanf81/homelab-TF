@@ -74,6 +74,13 @@ spec:
               value: /etc/abuseipdb/exceptions.txt
             - name: ABUSEIPDB_PROTECTED_FILE
               value: /etc/abuseipdb/protected-cidrs.txt
+            # Go's GC does not see the cgroup memory limit; ~90% of the 128Mi limit
+            # makes it collect harder near the limit instead of letting the kernel
+            # OOM-kill the pod during a large blocklist or Security Events batch.
+            # No effect at the usual size (14d working-set peak 32Mi, 2026-12-18).
+            # Keep in step with limits.memory.
+            - name: GOMEMLIMIT
+              value: "115MiB"
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
