@@ -42,24 +42,24 @@ spec:
             # Memory — sized to the data, not a guess: all databases total ~17 MB and the
             # container peaked at 102Mi over 14 days (2026-10-22), so 128MB of shared_buffers
             # still holds the whole dataset several times over. Raise shared_buffers and the
-            # 768Mi limit together if the data approaches ~100 MB.
+            # 512Mi limit together if the data approaches ~100 MB.
             # Budget method: docs/reports/PERF_DEEP_DIVE_2026-10.md §5.1 (worked
             # there for the earlier 512Mi limit).
             - "-c"
             - "shared_buffers=128MB"
             - "-c"
             # effective_cache_size is a PLANNER HINT for how much data is cached (shared_buffers
-            # plus OS page cache). Inside the 768Mi cap that is ~128 shared + ~256 page cache, so
-            # ~384MB matches reality (see docs/PERFORMANCE.md #2.1).
-            - "effective_cache_size=384MB"
+            # plus OS page cache). Inside the 512Mi cap that is ~128 shared + ~128 page cache, so
+            # ~256MB matches reality (see docs/PERFORMANCE.md #2.1).
+            - "effective_cache_size=256MB"
             - "-c"
             - "work_mem=8MB"
             - "-c"
             - "maintenance_work_mem=64MB"
             # Autovacuum workers default to maintenance_work_mem each (3 × 64MB). 32MB per
             # worker goes a long way with PostgreSQL 17+'s radix-tree TID store and keeps
-            # the worst case (shared_buffers + wal_buffers + 3 autovacuum workers + 25
-            # pooled connections + /dev/shm) inside the 768Mi cap; index builds keep 64MB.
+            # the worst case (shared_buffers + wal_buffers + 3 autovacuum workers + 26
+            # connections + /dev/shm) inside the 512Mi cap; index builds keep 64MB.
             - "-c"
             - "autovacuum_work_mem=32MB"
             # One backend's Hikari pool keeps 12 connections open (minimum == maximum,
@@ -158,22 +158,29 @@ spec:
           resources:
             # No CPU limit: checkpoints, autovacuum and parallel query burst and a CFS
             # quota throttles them even on an idle node; the request guarantees the share
-            # under contention. Memory request == limit (last eviction candidate). The
-            # 768Mi budget covers 128Mi shared_buffers + 16Mi wal_buffers + 3×32Mi
-            # autovacuum_work_mem + up to 25 pooled connections × work_mem + /dev/shm tmpfs
-            # without risking cgroup OOM mid-commit.
+            # under contention. Memory request == limit: Guaranteed QoS, so the pod is the
+            # last eviction candidate and the kernel OOM killer's last choice on the node
+            # (a Burstable pod with a small request gets a high oom_score_adj).
+            # 512Mi (was 768Mi, 2026-12-19): the container peaked at 102Mi over 14 days
+            # (2026-10-22) and at 140 MiB under a 50-user load test with the 12/12 backend
+            # pool (174 MiB with the old 25/25 pool; docs/PERFORMANCE.md §2.4), and it ran at
+            # 512Mi before. Budget: 128Mi shared_buffers + 16Mi wal_buffers + 3×32Mi
+            # autovacuum_work_mem + 26 connections (two backend pools during a rollout +
+            # exporter) at ~6-10Mi each + /dev/shm, with work_mem sorts as the remaining
+            # headroom. Watch container_memory_working_set_bytes; raise it together with
+            # shared_buffers if the data approaches ~100 MB.
             requests:
               cpu: 250m
-              memory: 768Mi
+              memory: 512Mi
             limits:
-              memory: 768Mi
+              memory: 512Mi
           volumeMounts:
             - name: postgres-storage
               mountPath: /var/lib/postgresql
             # Parallel query and parallel vacuum use POSIX shared memory. 64Mi is the same
             # size as the runtime's default /dev/shm, so this mount only makes the size
             # explicit; it does not add room. Enough today (a parallel hash at
-            # work_mem=8MB needs ~48MB). Raise it (128Mi fits the 768Mi budget below) if
+            # work_mem=8MB needs ~48MB). Raise it (and the 512Mi limit below) if
             # the logs show "could not resize shared memory segment". Memory-backed,
             # counted against the limit only when used.
             - name: dshm
