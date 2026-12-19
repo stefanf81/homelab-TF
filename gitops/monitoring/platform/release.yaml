@@ -488,12 +488,14 @@ spec:
           tag: 2.18.0
         # Applies to grafana-sc-dashboard and the grafana-init-sc-datasources init container.
         # 14d peaks (2026-10-22): 96Mi / 84Mi, CPU bursts to ~40m on resync.
+        # 2026-12-19: request 128Mi -> 112Mi (just above the 96Mi peak), limit
+        # 256Mi -> 160Mi (~1.7x the peak).
         resources:
           requests:
             cpu: 10m
-            memory: 128Mi
+            memory: 112Mi
           limits:
-            memory: 256Mi
+            memory: 160Mi
         # No reload API calls: they authenticate with the admin password over HTTP
         # basic auth, which grafana.ini `auth.basic` switches off (SEC-23).
         dashboards:
@@ -545,15 +547,20 @@ spec:
         existingSecret: grafana-admin
       resources:
         # Review 2026-11-03: Grafana 13.3.0 sampled working-set peak ~489Mi, current
-        # use ~400Mi. Raise the request, not the 1Gi limit. The ~1000Mi historical
-        # peak belongs to 13.2.4 and does not demonstrate pressure on this version.
+        # use ~400Mi. The ~1000Mi historical peak belongs to 13.2.4 and does not
+        # demonstrate pressure on this version. The request stays below the peak
+        # on purpose (scheduling share, not a reservation of the peak).
+        # 2026-12-19: limit 1Gi -> 768Mi, so Grafana can take at most 768Mi from the
+        # node; goMemLimit (0.8 = 614MiB) stays above the ~489Mi peak. If the pod is
+        # OOMKilled or the working set nears ~650Mi, go back to 1Gi.
         requests:
           cpu: 50m
           memory: 384Mi
         limits:
-          memory: 1Gi
+          memory: 768Mi
       # The chart sets GOMEMLIMIT for the grafana-server process only, but the
-      # backend plugin processes share the container limit. 0.8 (819MiB) keeps
-      # ~200Mi for the remaining plugins instead of the default 0.9 (921MiB).
+      # backend plugin processes share the container limit. 0.8 (614MiB of the
+      # 768Mi limit) keeps ~150Mi for the remaining plugins instead of the default
+      # 0.9 (691MiB).
       goMemLimit:
         factor: 0.8
