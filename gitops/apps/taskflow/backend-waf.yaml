@@ -306,11 +306,11 @@ spec:
               value: "2"
             # Go's GC does not see the cgroup memory limit: without a soft limit
             # the heap may keep doubling (GOGC=100) until the kernel OOM-kills the
-            # WAF in the middle of a request burst. ~90% of the 768Mi limit makes
+            # WAF in the middle of a request burst. ~90% of the 512Mi limit makes
             # the GC collect harder as the process nears it instead; it changes
             # nothing while the heap is small. Keep in step with limits.memory.
             - name: GOMEMLIMIT
-              value: "690MiB"
+              value: "460MiB"
           ports:
             - name: http
               containerPort: 8080
@@ -366,11 +366,16 @@ spec:
           resources:
             # No CPU limit: Coraza's CRS evaluation is bursty per request and a CFS quota
             # throttles it even on an idle node. Memory stays capped.
+            # Limit 768Mi -> 512Mi (2026-12-19) to shrink the worst case this pod can
+            # take from the node; the request is unchanged because no working-set peak
+            # has been recorded for the WAFs yet. Check the "WAF pod memory" panel
+            # (Taskflow WAF dashboard): if the peak nears ~400Mi, or the pod is
+            # OOMKilled, raise the limit and GOMEMLIMIT together.
             requests:
               cpu: 100m
               memory: 128Mi
             limits:
-              memory: 768Mi
+              memory: 512Mi
       volumes:
         - name: caddy-config
           configMap:

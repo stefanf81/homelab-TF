@@ -174,7 +174,7 @@ Deployments pin whenever a `*-waf.yaml` manifest or the tests change.
 | Service | `taskflow-frontend-waf` (ClusterIP:8080) | `taskflow-backend-waf` (ClusterIP:8080) |
 | ConfigMap | `taskflow-frontend-waf-config` | `taskflow-backend-waf-config` |
 | Security Context | runAsUser/runAsGroup: 65532, readOnlyRootFilesystem, drop ALL | runAsUser/runAsGroup: 65532, readOnlyRootFilesystem, drop ALL |
-| Resources | 50m CPU req (no CPU limit), 96Mi-512Mi memory (`GOMEMLIMIT=460MiB`) | 100m CPU req (no CPU limit), 128Mi-768Mi memory (`GOMEMLIMIT=690MiB`) |
+| Resources | 50m CPU req (no CPU limit), 96Mi-384Mi memory (`GOMEMLIMIT=345MiB`; 512Mi/460MiB until 2026-12-19) | 100m CPU req (no CPU limit), 128Mi-512Mi memory (`GOMEMLIMIT=460MiB`; 768Mi/690MiB until 2026-12-19) |
 | Probes | `/waf-healthz` (startup + readiness + liveness) | `/waf-healthz` (startup + readiness + liveness) |
 
 ### ConfigMap Structure
