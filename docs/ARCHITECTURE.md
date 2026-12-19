@@ -277,9 +277,9 @@ VictoriaMetrics TSDB ──▶ 8Gi Proxmox CSI PVC
 |----------|-------|
 | Image | `jaegertracing/jaeger:2.23.0` |
 | Replicas | 1 |
-| Config | `jaeger-config.yaml` ConfigMap (`--config`): OTLP HTTP, UI, health only; in-memory store capped at `max_traces: 5000` (`GOMEMLIMIT=200MiB`) |
+| Config | `jaeger-config.yaml` ConfigMap (`--config`): OTLP HTTP, UI, health only; in-memory store capped at `max_traces: 2500` (`GOMEMLIMIT=100MiB`; 5000 and 200MiB until 2026-12-19) |
 | Ports | Health: 13133, UI: 16686, OTLP-HTTP: 4318 (nothing else listens) |
-| Resources | CPU: 25m request, no limit; Memory: 64–256 MiB |
+| Resources | CPU: 25m request, no limit; Memory: 64 MiB request / 128 MiB limit (256 MiB limit until 2026-12-19) |
 
 ### 5.7 Cloudflare DDNS (`gitops/apps/taskflow/cloudflare-ddns.yaml`)
 Keeps the `jokelab.dev`, `www.jokelab.dev`, `grafana.jokelab.dev`,
