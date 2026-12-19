@@ -195,7 +195,7 @@ not changed.
 | Cilium agent | 384Mi (was 256Mi) | p95 ~428Mi; peak ~548Mi |
 | Trivy operator | 320Mi (was 256Mi) | p95 ~270Mi; peak ~350Mi |
 | Kyverno admission | 192Mi (was 256Mi) | Peak ~163Mi |
-| Frontend | 32Mi (was 128Mi) | Peak ~11Mi |
+| Frontend | 16Mi (was 32Mi, 128Mi before 2026-11-03); limit 64Mi (was 256Mi) since 2026-12-19 | Peak ~11Mi |
 
 Query (substitute namespace and container):
 
