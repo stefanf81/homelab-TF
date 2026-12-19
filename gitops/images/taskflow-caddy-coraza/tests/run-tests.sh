@@ -292,23 +292,38 @@ run_suite() { # waf
   [ "$(upstream_count "$upstream" "$HZ")" -eq "$hz_before" ] \
     || fail "$waf: a probe request reached the upstream"
 
-  # Through the proxy (X-Forwarded-For present) the same path is ordinary
-  # traffic: Coraza and the limiter apply and allowed requests go upstream.
-  local g_allowed=0 g_denied=0
-  for i in $(seq 1 8); do
-    r="$(req "$hzclient" "http://$envoy:8080/waf-healthz?i=$i")"
-    case "$(json_field "$r" status)" in
-      200)
-        [ "$(body_field "$r" path)" = "/waf-healthz?i=$i" ] \
-          || fail "$waf: proxied /waf-healthz was answered by Caddy, not the upstream: $r"
-        g_allowed=$((g_allowed + 1)) ;;
-      429) g_denied=$((g_denied + 1)) ;;
-      *) fail "$waf: unexpected status on a proxied /waf-healthz: $r" ;;
-    esac
-  done
-  printf 'gateway /waf-healthz allowed=%s denied=%s\n' "$g_allowed" "$g_denied"
-  [ "$g_allowed" -ge 1 ] && [ "$g_denied" -ge 1 ] \
-    || fail "$waf: /waf-healthz through the Gateway is not rate limited"
+  if [ "$waf" = backend ]; then
+    # Through the proxy (X-Forwarded-For present) /waf-healthz is outside /api/*,
+    # so the backend WAF answers 404 itself (SEC-28): never the probe's "healthy",
+    # never the upstream.
+    local g_404=0
+    for i in $(seq 1 8); do
+      r="$(req "$hzclient" "http://$envoy:8080/waf-healthz?i=$i")"
+      [ "$(json_field "$r" status)" = 404 ] && g_404=$((g_404 + 1)) \
+        || fail "$waf: a proxied /waf-healthz was not answered with 404 (SEC-28): $r"
+    done
+    printf 'gateway /waf-healthz 404=%s\n' "$g_404"
+    [ "$(upstream_count "$upstream" "$HZ")" -eq "$hz_before" ] \
+      || fail "$waf: a proxied /waf-healthz reached the upstream"
+  else
+    # Through the proxy (X-Forwarded-For present) the same path is ordinary
+    # traffic: Coraza and the limiter apply and allowed requests go upstream.
+    local g_allowed=0 g_denied=0
+    for i in $(seq 1 8); do
+      r="$(req "$hzclient" "http://$envoy:8080/waf-healthz?i=$i")"
+      case "$(json_field "$r" status)" in
+        200)
+          [ "$(body_field "$r" path)" = "/waf-healthz?i=$i" ] \
+            || fail "$waf: proxied /waf-healthz was answered by Caddy, not the upstream: $r"
+          g_allowed=$((g_allowed + 1)) ;;
+        429) g_denied=$((g_denied + 1)) ;;
+        *) fail "$waf: unexpected status on a proxied /waf-healthz: $r" ;;
+      esac
+    done
+    printf 'gateway /waf-healthz allowed=%s denied=%s\n' "$g_allowed" "$g_denied"
+    [ "$g_allowed" -ge 1 ] && [ "$g_denied" -ge 1 ] \
+      || fail "$waf: /waf-healthz through the Gateway is not rate limited"
+  fi
 
   # Request bodies that reach SecRequestBodyLimit (64 KiB) are refused with 413
   # before the CRS inspects them (and so without counting against a rate-limit
