@@ -216,7 +216,7 @@ Gateway `taskflow-gateway` (Cilium, :80/:443)
   ├── `kyverno.jokelab.dev` ──────────────▶ oauth2-proxy ──▶ Policy Reporter UI
   └── `hubble.jokelab.dev` ───────────────▶ oauth2-proxy ──▶ Hubble UI (kube-system)
 
-Backend ──▶ Redis (64MB LRU)
+Backend ──▶ Redis (24MB, noeviction)
 Backend ──▶ Jaeger (OTLP; UI is internal and port-forward-only)
 Backend ──▶ PostgreSQL (10Gi Proxmox CSI `proxmox-csi-db`)
 
@@ -267,10 +267,10 @@ VictoriaMetrics TSDB ──▶ 8Gi Proxmox CSI PVC
 | Image | `redis:8.10.3-alpine` |
 | Replicas | 1 |
 | Storage | emptyDir (ephemeral, no persistence) |
-| Memory Guard | `--maxmemory 64mb`, `noeviction` (the app's requirement: a full Redis rejects writes and the backend falls back per JVM instead of losing `revoked:*`, `rate_limit:*` or `login_failures:*` keys) |
+| Memory Guard | `--maxmemory 24mb` in a 64Mi pod (request = limit), `noeviction` (the app's requirement: a full Redis rejects writes and the backend falls back per JVM instead of losing `revoked:*`, `rate_limit:*` or `login_failures:*` keys) |
 | Users (ACL) | `default` off; `taskflow` (backend) may run only the 17 commands it sends, on channels `taskflow:*`; `exporter` (redis_exporter's read-only set), `probe` (PING), `admin` (operator, `kubectl exec` only); hashed passwords in an in-memory ACL file written by the `write-acl` init container, so no password is on the command line |
 | Modules | None loaded (`command: ["redis-server"]` skips the image entrypoint that loads search/JSON/time series/Bloom) |
-| Resources | CPU: 50m request, no limit; Memory: 128 MiB (request = limit) |
+| Resources | CPU: 50m request, no limit; Memory: 64 MiB (request = limit; 128 MiB until 2026-12-19) |
 
 ### 5.6 Jaeger Deployment (`gitops/apps/taskflow/jaeger.yaml`)
 | Property | Value |

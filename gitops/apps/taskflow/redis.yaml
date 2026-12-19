@@ -134,9 +134,10 @@ spec:
           command: ["redis-server"]
           args:
             # Cap memory to leave headroom for Redis overhead.
-            # used_memory peaked at 1.9 MB (2026-10-22), so 64mb is ~30x the working set.
+            # used_memory peaked at 1.9 MB (2026-10-22), so 24mb is ~12x the working set
+            # (64mb until 2026-12-19, when the pod limit went from 128Mi to 64Mi).
             - "--maxmemory"
-            - "64mb"
+            - "24mb"
             # Never evict, as taskflow-enterprise requires of the production Redis
             # (docs/agents/infrastructure.md there; its compose file and
             # ContainerConfigGuardTest enforce it). An evicting policy can drop the
@@ -165,7 +166,7 @@ spec:
             # drops the greediest connection rather than OOM-killing the pod. 16mb, not
             # the earlier 5% of maxmemory (~3.2 MB): one reply larger than that would
             # have dropped the backend's single shared Lettuce connection mid-read once
-            # cached values grow. 64mb maxmemory + 16mb clients stays inside 128Mi.
+            # cached values grow. 24mb maxmemory + 16mb clients stays inside 64Mi.
             - "--maxmemory-clients"
             - "16mb"
             # Expiry-scan CPU budget. 1 = default (balanced). Lower reduces CPU stolen
@@ -193,13 +194,18 @@ spec:
               name: redis
           resources:
             # No CPU limit (a throttled L2 cache stalls the backend's hot path); the small
-            # request reflects real use. Memory request == limit: maxmemory 64mb plus
-            # overhead stays reserved and the pod is not an eviction candidate.
+            # request reflects real use. Memory request == limit: maxmemory plus overhead
+            # stays reserved and the pod is not an eviction candidate.
+            # 64Mi (was 128Mi, 2026-12-19). Measured on redis-server 7.0 (jemalloc) with
+            # these flags: RSS 7 MiB idle, 10 MiB with a ~2 MB dataset like production's,
+            # 40 MiB filled to a 32mb maxmemory (writes then rejected, noeviction). At
+            # 24mb that is ~31 MiB, + up to 16mb of client buffers (maxmemory-clients)
+            # + the redis-cli probe forks (a few MiB each) leaves ~10 MiB of headroom.
             requests:
               cpu: 50m
-              memory: 128Mi
+              memory: 64Mi
             limits:
-              memory: 128Mi
+              memory: 64Mi
           volumeMounts:
             - name: redis-storage
               mountPath: /data
