@@ -181,28 +181,31 @@ spec:
             #
             # Behavioral tuning:
             #  - UseG1GC + MaxGCPauseMillis=100: latency-bounded GC for request/response.
-            #  - AlwaysPreTouch + InitialRAMPercentage=50.0: pre-touch only covers the
-            #    committed heap, and without an initial size that was 1/64 of the limit
-            #    (32 MiB), so the rest was committed during GC pauses under load. With the
-            #    initial heap equal to the maximum, the whole 1 GiB heap is committed and
-            #    touched at startup, so the pod is resident at ~1.15 GiB from the start
-            #    (estimate: heap plus the off-heap seen at the compose limit), inside the
-            #    1536Mi request. taskflow-enterprise BENCHMARKS.md §65 measured it at a 2560M
-            #    limit: boot +0.6 s, peak RSS 624 -> 1418 MiB, GC pauses while booting 54 -> 33.
+            #  - No AlwaysPreTouch / InitialRAMPercentage: the heap starts small and grows
+            #    on demand instead of committing and touching the whole 1 GiB at start-up.
+            #    Pre-touching kept the pod resident at ~1.15 GiB around the clock (taskflow-
+            #    enterprise BENCHMARKS.md §65: peak RSS 624 -> 1418 MiB at 2560M) while the
+            #    summed heap peak is ~221MiB. Cost: a few more GC pauses while booting
+            #    (§65: 33 -> 54) and the heap is committed during GCs if load ever needs it.
+            #  - G1PeriodicGCInterval=300000: when no GC ran for 5 minutes, G1 starts a
+            #    concurrent cycle and uncommits the unused heap (JEP 346), so memory a
+            #    traffic burst grew is handed back to the node instead of kept until the
+            #    next restart (§86 heap diagnostic: RSS after load 601 MiB or ~1.1 GiB,
+            #    varying by run). Concurrent, not stop-the-world; idle pods only.
             #  - UseStringDeduplication: modest heap reduction for string-heavy workloads.
-            #  - ExplicitGCInvokesConcurrent (not DisableExplicitGC): when direct buffers reach
-            #    MaxDirectMemorySize the JDK calls System.gc() so unreachable ones are freed.
-            #    Disabled, that call did nothing, the allocation failed with "Cannot reserve
-            #    direct buffer memory" and ExitOnOutOfMemoryError restarted the container;
-            #    concurrent, it starts a G1 concurrent cycle, not a stop-the-world full GC.
-            #    ParallelRefProcEnabled is not set: G1 enables it by default.
-            #    taskflow-enterprise BENCHMARKS.md §97.
+            #  - ExplicitGCInvokesConcurrent, not DisableExplicitGC (mirrors docker-compose,
+            #    BENCHMARKS.md §97): when direct buffers reach MaxDirectMemorySize the JDK
+            #    calls System.gc() so unreachable ones are freed; disabled, that call does
+            #    nothing and the allocation fails with "Cannot reserve direct buffer memory",
+            #    which ExitOnOutOfMemoryError turns into a restart. Concurrent, the call starts
+            #    a G1 concurrent cycle instead of a stop-the-world full GC.
+            #    No ParallelRefProcEnabled: G1 enables it by default.
             #  - GC logging to /var/log/taskflow/gc.log (5 files × 10 MiB).
             #  - HeapDumpOnOutOfMemoryError writes java_pid<pid>.hprof to the same disk-backed
             #    directory. It survives a container restart, NOT pod deletion. An existing
             #    dump is never overwritten: remove it after analysis so the next OOM can dump.
             - name: JAVA_TOOL_OPTIONS
-              value: "-XX:ActiveProcessorCount=2 -XX:+UseG1GC -XX:MaxRAMPercentage=50.0 -XX:InitialRAMPercentage=50.0 -XX:MaxGCPauseMillis=100 -XX:+ExitOnOutOfMemoryError -XX:+UseStringDeduplication -XX:+AlwaysPreTouch -XX:+ExplicitGCInvokesConcurrent -XX:MaxDirectMemorySize=256m -XX:MaxMetaspaceSize=256m -Xlog:gc*:file=/var/log/taskflow/gc.log:time,uptime,level,tags:filecount=5,filesize=10m -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/var/log/taskflow"
+              value: "-XX:ActiveProcessorCount=2 -XX:+UseG1GC -XX:MaxRAMPercentage=50.0 -XX:MaxGCPauseMillis=100 -XX:G1PeriodicGCInterval=300000 -XX:+ExitOnOutOfMemoryError -XX:+UseStringDeduplication -XX:+ExplicitGCInvokesConcurrent -XX:MaxDirectMemorySize=256m -XX:MaxMetaspaceSize=256m -Xlog:gc*:file=/var/log/taskflow/gc.log:time,uptime,level,tags:filecount=5,filesize=10m -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/var/log/taskflow"
             # glibc-only allocator cap (Ubuntu 26.04 base since the Alpine->resolute
             # migration): arenas default to 8 x cores and the JVM's worker/carrier
             # threads spread native allocations across them, padding RSS. Measured
@@ -244,12 +247,15 @@ spec:
             # throttles the JVM's bursts (JIT, GC, start-up) even on an idle node; the old
             # 2-CPU request reserved a third of the node and left no room for the rolling
             # update's surge pod. Under contention the request guarantees this share.
-            # Memory: reserve 1536Mi against a ~588Mi sampled 14d working-set peak and
-            # ~938Mi cgroup peak since this container started (reviewed 2026-11-03).
-            # Retain the 2Gi limit and 1Gi heap pending a representative load test.
-            # This frees scheduling headroom, not actual RAM. With no CPU limit the pod
+            # Memory: reserve 1Gi against a ~588Mi sampled 14d working-set peak and
+            # ~938Mi cgroup peak since this container started (reviewed 2026-11-03), both
+            # measured before the heap was pre-touched; with pre-touch gone (JAVA_TOOL_OPTIONS
+            # above) the pod is back near that working set. Was 1536Mi, sized for the
+            # pre-touched ~1.15 GiB. The 2Gi limit and 1Gi max heap stay as the ceiling for
+            # bursts pending a representative load test. With no CPU limit the pod
             # remains Burstable (not Guaranteed); usage can exceed its memory request,
             # and taskflow-critical priority does not guarantee immunity from eviction.
+            # If container_memory_working_set_bytes settles above ~900Mi, raise this.
             # MALLOC_ARENA_MAX=2 (env above) additionally caps glibc arena padding
             # (BENCHMARKS.md §51).
             # Ephemeral storage: the kubelet counts this container's logs (5 x 10Mi
@@ -258,7 +264,7 @@ spec:
             # evicted (eviction would delete the dump). Usage is ~3MiB (2026-12-18).
             requests:
               cpu: 500m
-              memory: 1536Mi
+              memory: 1Gi
               ephemeral-storage: 256Mi
             limits:
               memory: 2Gi

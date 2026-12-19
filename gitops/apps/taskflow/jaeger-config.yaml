@@ -47,8 +47,9 @@ data:
           some_storage:
             memory:
               # Conservative trace cap; GOMEMLIMIT (jaeger.yaml) leaves headroom
-              # below the 256Mi limit.
-              max_traces: 5000
+              # below the 128Mi limit. 2500 (was 5000, 2026-12-19): at 10% sampling the
+              # UI still keeps the most recent 2500 sampled requests; older ones drop.
+              max_traces: 2500
       healthcheckv2:
         use_v2: true
         http:

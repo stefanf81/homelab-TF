@@ -216,7 +216,7 @@ Gateway `taskflow-gateway` (Cilium, :80/:443)
   ├── `kyverno.jokelab.dev` ──────────────▶ oauth2-proxy ──▶ Policy Reporter UI
   └── `hubble.jokelab.dev` ───────────────▶ oauth2-proxy ──▶ Hubble UI (kube-system)
 
-Backend ──▶ Redis (64MB LRU)
+Backend ──▶ Redis (24MB, noeviction)
 Backend ──▶ Jaeger (OTLP; UI is internal and port-forward-only)
 Backend ──▶ PostgreSQL (10Gi Proxmox CSI `proxmox-csi-db`)
 
@@ -229,11 +229,11 @@ VictoriaMetrics TSDB ──▶ 8Gi Proxmox CSI PVC
 |----------|-------|
 | Image | `ghcr.io/stefanf81/taskflow-backend:latest` (digest-pinned by Flux) |
 | Replicas | 1 |
-| JVM Heap | Fixed 1 GiB — owned by the deployment's `JAVA_TOOL_OPTIONS` via `-XX:MaxRAMPercentage=50.0 -XX:InitialRAMPercentage=50.0` at the 2 GiB limit |
-| GC | G1 with StringDedup, AlwaysPreTouch, ExplicitGCInvokesConcurrent (System.gc() starts a concurrent cycle, so direct buffers can still be reclaimed) |
+| JVM Heap | Up to 1 GiB, grown on demand and uncommitted when idle — owned by the deployment's `JAVA_TOOL_OPTIONS` via `-XX:MaxRAMPercentage=50.0 -XX:G1PeriodicGCInterval=300000` at the 2 GiB limit |
+| GC | G1 with StringDedup, periodic concurrent cycles (5 min idle), ExplicitGCInvokesConcurrent |
 | Base OS / runtime | Ubuntu 26.04 LTS (Java 25 AOT cache via `-XX:AOTCache`); `MALLOC_ARENA_MAX=2` caps glibc arenas (BENCHMARKS.md §51) |
 | OOM Policy | `-XX:+ExitOnOutOfMemoryError` + `-XX:+HeapDumpOnOutOfMemoryError` (`/var/log/taskflow`) |
-| Resources | CPU: 500m request, no limit; Memory: 1536Mi request / 2Gi limit (Burstable QoS) |
+| Resources | CPU: 500m request, no limit; Memory: 1Gi request / 2Gi limit (Burstable QoS) |
 | SecurityContext | `hostUsers: false`, `readOnlyRootFilesystem: true`, `runAsNonRoot` UID/GID 10001, drop ALL capabilities |
 | Init Container | `alpine:3.24.4` — waits for DB (port 5432) + Redis (port 6379) via nc |
 | Probes | Startup: `/actuator/health/liveness`, Liveness: same, Readiness: `/actuator/health/readiness` |
@@ -257,9 +257,9 @@ VictoriaMetrics TSDB ──▶ 8Gi Proxmox CSI PVC
 | Storage | 10 GiB PVC (`postgres-data`), `storageClassName: proxmox-csi-db` (`cache: none`, `noatime`, ReadWriteOnce) |
 | Data directory | `PGDATA=/var/lib/postgresql/19/docker` on the PVC mounted at `/var/lib/postgresql`; the major in the path must match the image (`scripts/check-postgres-major.rb`), and a major upgrade is a dump and restore in init containers, never an image bump alone (template: commit `a948d20`, #77, 18 → 19) |
 | SecurityContext | `readOnlyRootFilesystem: true`, `runAsNonRoot` UID/GID 70 (postgres), drop ALL capabilities, `fsGroup: 70` (`OnRootMismatch`) |
-| Tuning | `shared_buffers=128MB`, `effective_cache_size=384MB`, `work_mem=8MB`, `maintenance_work_mem=64MB`, `autovacuum_work_mem=32MB`, `max_connections=80`, `shared_preload_libraries=pg_stat_statements` (JIT is off by default since PostgreSQL 19) |
+| Tuning | `shared_buffers=128MB`, `effective_cache_size=256MB`, `work_mem=8MB`, `maintenance_work_mem=64MB`, `autovacuum_work_mem=32MB`, `max_connections=80`, `shared_preload_libraries=pg_stat_statements` (JIT is off by default since PostgreSQL 19) |
 | SSD / WAL tuning | `random_page_cost=1.1`, `effective_io_concurrency=200`, `checkpoint_timeout=15min`, `wal_buffers=16MB`, `wal_compression=lz4`, `max_wal_size=2GB`, `synchronous_commit=on` |
-| Resources | CPU: 250m request, no limit; Memory: 768 MiB (request = limit) |
+| Resources | CPU: 250m request, no limit; Memory: 512 MiB (request = limit, Guaranteed QoS; 768 MiB until 2026-12-19) |
 
 ### 5.5 Redis Deployment (`gitops/apps/taskflow/redis.yaml`)
 | Property | Value |
@@ -267,19 +267,19 @@ VictoriaMetrics TSDB ──▶ 8Gi Proxmox CSI PVC
 | Image | `redis:8.10.3-alpine` |
 | Replicas | 1 |
 | Storage | emptyDir (ephemeral, no persistence) |
-| Memory Guard | `--maxmemory 64mb`, `noeviction` (the app's requirement: a full Redis rejects writes and the backend falls back per JVM instead of losing `revoked:*`, `rate_limit:*` or `login_failures:*` keys) |
+| Memory Guard | `--maxmemory 24mb` in a 64Mi pod (request = limit), `noeviction` (the app's requirement: a full Redis rejects writes and the backend falls back per JVM instead of losing `revoked:*`, `rate_limit:*` or `login_failures:*` keys) |
 | Users (ACL) | `default` off; `taskflow` (backend) may run only the 17 commands it sends, on channels `taskflow:*`; `exporter` (redis_exporter's read-only set), `probe` (PING), `admin` (operator, `kubectl exec` only); hashed passwords in an in-memory ACL file written by the `write-acl` init container, so no password is on the command line |
 | Modules | None loaded (`command: ["redis-server"]` skips the image entrypoint that loads search/JSON/time series/Bloom) |
-| Resources | CPU: 50m request, no limit; Memory: 128 MiB (request = limit) |
+| Resources | CPU: 50m request, no limit; Memory: 64 MiB (request = limit; 128 MiB until 2026-12-19) |
 
 ### 5.6 Jaeger Deployment (`gitops/apps/taskflow/jaeger.yaml`)
 | Property | Value |
 |----------|-------|
 | Image | `jaegertracing/jaeger:2.23.0` |
 | Replicas | 1 |
-| Config | `jaeger-config.yaml` ConfigMap (`--config`): OTLP HTTP, UI, health only; in-memory store capped at `max_traces: 5000` (`GOMEMLIMIT=200MiB`) |
+| Config | `jaeger-config.yaml` ConfigMap (`--config`): OTLP HTTP, UI, health only; in-memory store capped at `max_traces: 2500` (`GOMEMLIMIT=100MiB`; 5000 and 200MiB until 2026-12-19) |
 | Ports | Health: 13133, UI: 16686, OTLP-HTTP: 4318 (nothing else listens) |
-| Resources | CPU: 25m request, no limit; Memory: 64–256 MiB |
+| Resources | CPU: 25m request, no limit; Memory: 64 MiB request / 128 MiB limit (256 MiB limit until 2026-12-19) |
 
 ### 5.7 Cloudflare DDNS (`gitops/apps/taskflow/cloudflare-ddns.yaml`)
 Keeps the `jokelab.dev`, `www.jokelab.dev`, `grafana.jokelab.dev`,
