@@ -114,6 +114,12 @@ spec:
             # (log_lock_waits).
             - "-c"
             - "log_min_duration_statement=500ms"
+            # Without this, a logged slow statement carries its bind parameters in full
+            # (default -1): the owner dashboard's search binds customer names, e-mails and
+            # phone numbers, and customer data stays out of logs. Statement text and
+            # duration are still logged (taskflow-enterprise BENCHMARKS.md §97).
+            - "-c"
+            - "log_parameter_max_length=0"
             - "-c"
             - "log_temp_files=0"
             # Client authentication from the postgres-hba ConfigMap (postgres-hba.yaml):
