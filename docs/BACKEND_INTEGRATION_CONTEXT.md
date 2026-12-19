@@ -38,7 +38,7 @@ Defined in `gitops/apps/taskflow/backend.yaml`:
 | Liveness/readiness | `GET /actuator/health/liveness` and `/actuator/health/readiness` on 8080 | Probes already use these. Actuator health must stay enabled. |
 | Security context | `runAsNonRoot: true`, `UID/GID 10001`, `readOnlyRootFilesystem: true`, `capabilities.drop: [ALL]` | The image **must** run as 10001 with no writes to the image layer. Only `/tmp` and `/var/log/taskflow` (2Gi `emptyDir` for GC logs and OOM heap dumps) are writable. Log application output to **stdout/stderr**. |
 | Env (config & secrets) | `backend-config` ConfigMap, every key exported via `envFrom` (`SPRING_PROFILES_ACTIVE=prod`, `APP_CORS_ALLOWED_ORIGINS`, `APP_TRUSTED_PROXY_REGEX`, `SERVER_TOMCAT_REMOTEIP_REMOTEIPHEADER=x-real-ip`, `APP_SHOP_TIME_ZONE`, Tomcat keep-alive/connection timeouts) + Secrets (`SPRING_SECURITY_PASSWORD`, `SPRING_DATASOURCE_USERNAME`/`SPRING_DATASOURCE_PASSWORD` (`taskflow_app`, DML only), `SPRING_FLYWAY_USER`/`SPRING_FLYWAY_PASSWORD` (`taskflow_migrator`, schema owner; see `docs/SEC03_DB_ROLES.md`), `SPRING_DATA_REDIS_PASSWORD`, `APP_RSA_PRIVATE_KEY`, `APP_RSA_PUBLIC_KEY`) | Don't hard-code these; `APP_TRUSTED_PROXY_REGEX` is mandatory in `prod` (startup aborts without it). |
-| JVM heap & runtime | Owned by the deployment's `JAVA_TOOL_OPTIONS`: `-XX:ActiveProcessorCount=2 -XX:MaxRAMPercentage=50.0 -XX:InitialRAMPercentage=50.0` → 1GiB pre-touched heap at the 2Gi limit, `MALLOC_ARENA_MAX=2`, memory request 1536Mi, Burstable QoS (no CPU limit) | Preserve `MaxRAMPercentage=50.0`, `InitialRAMPercentage=50.0`, `MaxDirectMemorySize=256m`, and `MaxMetaspaceSize=256m`; never add `-Xshare:*` (conflicts with the image's `-XX:AOTCache`). |
+| JVM heap & runtime | Owned by the deployment's `JAVA_TOOL_OPTIONS`: `-XX:ActiveProcessorCount=2 -XX:MaxRAMPercentage=50.0 -XX:G1PeriodicGCInterval=300000` → heap grows on demand up to 1GiB at the 2Gi limit and is uncommitted after 5 idle minutes, `MALLOC_ARENA_MAX=2`, memory request 1Gi, Burstable QoS (no CPU limit) | Preserve `MaxRAMPercentage=50.0`, `MaxDirectMemorySize=256m`, and `MaxMetaspaceSize=256m`; do not re-add `AlwaysPreTouch`/`InitialRAMPercentage` (they keep the whole heap resident); never add `-Xshare:*` (conflicts with the image's `-XX:AOTCache`). |
 | Graceful shutdown | 45s termination grace | Configure `server.shutdown=graceful` so in-flight requests drain on rollout. |
 
 The backend **already** sends traces to Jaeger (OTLP `jaeger:4317`/`4318`) — that
@@ -161,7 +161,7 @@ If that curl returns metrics, verify the output includes `jvm_memory_used_bytes`
 - **Don't require auth on `/actuator/prometheus`** (see 2.3).
 - **Don't write to the filesystem** outside `/tmp` (application temp files; `/var/log/taskflow` is reserved for JVM GC logs and OOM heap dumps) — the container root FS is read-only.
 - **Don't remove or override the deployment's JVM sizing flags** — the deployment
-  owns `MaxRAMPercentage=50.0`, `InitialRAMPercentage=50.0`, `ActiveProcessorCount=2`,
+  owns `MaxRAMPercentage=50.0`, `G1PeriodicGCInterval=300000`, `ActiveProcessorCount=2`,
   `MaxDirectMemorySize=256m`, and `MaxMetaspaceSize=256m` in `JAVA_TOOL_OPTIONS` (plus `MALLOC_ARENA_MAX=2`).
 
 ---
