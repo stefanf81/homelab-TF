@@ -15,15 +15,15 @@ items are in [`BACKLOG.md`](BACKLOG.md).
 env:
   - name: JAVA_TOOL_OPTIONS
     value: >-
-      -XX:ActiveProcessorCount=2 -XX:MaxRAMPercentage=50.0 -XX:InitialRAMPercentage=50.0
-      -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:+ExitOnOutOfMemoryError
-      -XX:+UseStringDeduplication -XX:+AlwaysPreTouch
-      -XX:+ParallelRefProcEnabled -XX:+DisableExplicitGC
+      -XX:ActiveProcessorCount=2 -XX:MaxRAMPercentage=50.0
+      -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:G1PeriodicGCInterval=300000
+      -XX:+ExitOnOutOfMemoryError -XX:+UseStringDeduplication
+      -XX:+ExplicitGCInvokesConcurrent
       -XX:MaxDirectMemorySize=256m -XX:MaxMetaspaceSize=256m
       -Xlog:gc*:file=/var/log/taskflow/gc.log:time,uptime,level,tags:filecount=5,filesize=10m
       -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/var/log/taskflow
 resources:
-  requests: { cpu: "500m", memory: "1536Mi" }
+  requests: { cpu: "500m", memory: "1Gi" }
   limits:   { memory: "2Gi" }   # Burstable; deliberately no CPU limit
 ```
 
@@ -34,6 +34,17 @@ resources:
   direct buffers, metaspace and ~200 thread stacks and risk a cgroup OOM kill. Direct memory
   and metaspace are capped; other native allocations are not, so an OOM is still possible
   under real load.
+- **The heap grows on demand and is handed back** (2026-12-19). `AlwaysPreTouch` with
+  `InitialRAMPercentage=50.0` committed and touched the whole 1 GiB heap at start, so the pod
+  sat at ~1.15 GiB around the clock while the heap peak is ~221Mi. Without them the initial
+  heap is 1/64 of the limit (32 MiB) and grows as needed; `G1PeriodicGCInterval=300000` runs
+  a concurrent cycle after 5 idle minutes and uncommits what a burst grew (JEP 346). The
+  1 GiB maximum and 2Gi limit are unchanged, so the ceiling for load is the same. Cost: more
+  GC pauses while booting (taskflow-enterprise BENCHMARKS.md §65: 33 → 54).
+- **`ExplicitGCInvokesConcurrent`, not `DisableExplicitGC`** (taskflow-enterprise
+  BENCHMARKS.md §97): the JDK calls `System.gc()` to free unreachable direct buffers at
+  `MaxDirectMemorySize`; with explicit GC disabled that allocation failed and
+  `ExitOnOutOfMemoryError` restarted the pod. `ParallelRefProcEnabled` is G1's default.
 - **No CPU limit** (see §2.2); `ActiveProcessorCount=2` keeps GC and pool sizing stable.
 
 ---
@@ -176,7 +187,7 @@ not changed.
 
 | Workload | Request | Evidence |
 |---|---|---|
-| Backend | 1536Mi (was 2048Mi) | Working-set peak ~588Mi; summed JVM heap peak ~221Mi; cgroup peak since start ~938Mi |
+| Backend | 1Gi (was 1536Mi, 2048Mi before 2026-11-03) | Working-set peak ~588Mi; summed JVM heap peak ~221Mi; cgroup peak since start ~938Mi. 1536Mi covered the pre-touched heap, removed 2026-12-19 (§1) |
 | Grafana | 384Mi (was 256Mi) | Working-set peak ~489Mi on 13.3; limit 1Gi with `goMemLimit.factor: 0.8` |
 | VMSingle | 768Mi (was 512Mi) | p95 ~791Mi; peak ~897Mi |
 | Cilium agent | 384Mi (was 256Mi) | p95 ~428Mi; peak ~548Mi |
