@@ -244,7 +244,7 @@ VictoriaMetrics TSDB ──▶ 8Gi Proxmox CSI PVC
 |----------|-------|
 | Image | `ghcr.io/stefanf81/taskflow-frontend:latest` (digest-pinned by Flux) |
 | Replicas | 1 |
-| Resources | CPU: 25m request, no limit; Memory: 32Mi request / 256Mi limit (Burstable QoS) |
+| Resources | CPU: 25m request, no limit; Memory: 16Mi request / 64Mi limit (Burstable QoS; 32Mi / 256Mi until 2026-12-19) |
 | SecurityContext | `hostUsers: false`, `readOnlyRootFilesystem: true`, `runAsNonRoot` UID/GID 10001, drop ALL capabilities |
 | Volumes | `tmp-volume` (`/tmp`), `var-cache-volume` (`/var/cache/nginx`), `var-run-volume` (`/var/run`) — emptyDir; `upstream-config` (`/etc/nginx/upstream-server.conf` ConfigMap) |
 | Probes | All probes on `/index.html` port 8080 |

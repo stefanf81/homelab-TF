@@ -95,12 +95,17 @@ spec:
                 seconds: 5
           resources:
             # nginx serving static files idles near zero CPU: small request, no CPU limit
-            # (no throttling jitter during traffic spikes), memory capped at 256Mi.
+            # (no throttling jitter during traffic spikes).
+            # Memory (2026-12-19; was 32Mi request / 256Mi limit): sampled 14d working-set
+            # peak ~11Mi (2026-11-03). Two workers (worker_processes 2 in the image) serve
+            # precompressed .br/.gz sidecars, so dynamic brotli/gzip buffers are rare; the
+            # emptyDirs are disk-backed and not charged here. 64Mi leaves room for a burst
+            # of connections; raise both if the working set approaches ~48Mi.
             requests:
               cpu: 25m
-              memory: 32Mi # Sampled 14d working-set peak ~11Mi (2026-11-03).
+              memory: 16Mi
             limits:
-              memory: 256Mi
+              memory: 64Mi
           startupProbe:
             httpGet:
               path: /index.html
