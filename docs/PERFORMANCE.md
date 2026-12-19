@@ -190,7 +190,7 @@ not changed.
 | Workload | Request | Evidence |
 |---|---|---|
 | Backend | 1Gi (was 1536Mi, 2048Mi before 2026-11-03) | Working-set peak ~588Mi; summed JVM heap peak ~221Mi; cgroup peak since start ~938Mi. 1536Mi covered the pre-touched heap, removed 2026-12-19 (§1) |
-| Grafana | 384Mi (was 256Mi) | Working-set peak ~489Mi on 13.3; limit 1Gi with `goMemLimit.factor: 0.8` |
+| Grafana | 384Mi (was 256Mi) | Working-set peak ~489Mi on 13.3; limit 768Mi (1Gi until 2026-12-19) with `goMemLimit.factor: 0.8` (614MiB); dashboards sidecar 112Mi request / 160Mi limit (128Mi / 256Mi before) against a 96Mi peak |
 | VMSingle | 768Mi (was 512Mi) | p95 ~791Mi; peak ~897Mi |
 | Cilium agent | 384Mi (was 256Mi) | p95 ~428Mi; peak ~548Mi |
 | Trivy operator | 320Mi (was 256Mi) | p95 ~270Mi; peak ~350Mi |
