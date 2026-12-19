@@ -32,10 +32,11 @@ spec:
           image: jaegertracing/jaeger:2.23.0@sha256:3823829974ccfc2485d2e48b165579091f32295022ae80ca49704e2f4834116e
           imagePullPolicy: IfNotPresent
           env:
-            # Go soft memory limit: headroom below the 256Mi limit for the trace cap
-            # (max_traces in jaeger-config.yaml).
+            # Go soft memory limit: headroom below the 128Mi limit for the trace cap
+            # (max_traces in jaeger-config.yaml). The Go runtime collects harder as the
+            # heap nears it instead of growing past the container limit.
             - name: GOMEMLIMIT
-              value: "200MiB"
+              value: "100MiB"
           args:
             # Replaces the image's built-in all-in-one config, which also listened on
             # the Jaeger v1, Zipkin, OTLP gRPC and other unused ports (jaeger-config.yaml).
@@ -66,13 +67,16 @@ spec:
               mountPath: /tmp
           resources:
             # No CPU limit: throttling OTLP ingestion back-pressures the backend's trace
-            # exporter. Memory may burst from 64Mi up to the 256Mi RSS cap
-            # (14d peak 63Mi, 2026-10-22).
+            # exporter. Memory may burst from 64Mi up to the 128Mi RSS cap
+            # (14d peak 63Mi, 2026-10-22). The request stays at the observed peak so the
+            # pod does not run above it; the cap went 256Mi -> 128Mi (2026-12-19) with
+            # max_traces 5000 -> 2500 and GOMEMLIMIT 200MiB -> 100MiB, halving the
+            # worst case Jaeger can take from the node.
             requests:
               cpu: 25m
               memory: 64Mi
             limits:
-              memory: 256Mi
+              memory: 128Mi
           startupProbe:
             httpGet:
               path: /status
