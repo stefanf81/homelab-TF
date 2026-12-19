@@ -54,10 +54,12 @@ resources:
 ### 2.1 PostgreSQL memory and `effective_cache_size`
 
 `shared_buffers=128MB` already holds the whole dataset (~17 MB; the container peaked at
-102Mi over 14 days, 2026-10-22). The 768Mi limit covers `shared_buffers` + `wal_buffers` +
-three autovacuum workers at `autovacuum_work_mem=32MB` + 25 pooled connections × `work_mem`
-+ `/dev/shm`. `effective_cache_size=384MB` is a planner hint for shared buffers plus OS page
-cache, and inside the cap that is ~128 + ~256 MB; overstating it (it was once 1152MB in a
+102Mi over 14 days, 2026-10-22, and 140 MiB under the §2.4 load test with the 12/12 pool).
+The 512Mi limit (768Mi until 2026-12-19; request == limit, Guaranteed QoS) covers
+`shared_buffers` + `wal_buffers` + three autovacuum workers at `autovacuum_work_mem=32MB` +
+26 connections (two backend pools during a rollout + exporter) + `/dev/shm`, with `work_mem`
+sorts as the remaining headroom. `effective_cache_size=256MB` is a planner hint for shared
+buffers plus OS page cache, and inside the cap that is ~128 + ~128 MB; overstating it (it was once 1152MB in a
 1 GiB container) makes index scans look artificially cheap. Raise `shared_buffers` and the
 limit together if the data approaches ~100 MB.
 
