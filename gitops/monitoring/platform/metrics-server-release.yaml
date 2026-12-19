@@ -33,7 +33,7 @@ spec:
       create: false
     image:
       # renovate: datasource=docker depName=registry.k8s.io/metrics-server/metrics-server
-      tag: v0.9.1
+      tag: v0.9.2
     args:
       # Verify the kubelet's serving certificate instead of --kubelet-insecure-tls
       # (SEC-13). k3s signs it with k3s-server-ca, the CA in every pod's
