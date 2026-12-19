@@ -249,10 +249,10 @@ spec:
             # No CPU limit (below), so Go would size GOMAXPROCS for every node CPU.
             - name: GOMAXPROCS
               value: "2"
-            # Soft memory limit for Go's GC at ~90% of the 512Mi limit; see
+            # Soft memory limit for Go's GC at ~90% of the 384Mi limit; see
             # backend-waf.yaml. Keep in step with limits.memory.
             - name: GOMEMLIMIT
-              value: "460MiB"
+              value: "345MiB"
           ports:
             - name: http
               containerPort: 8080
@@ -308,11 +308,13 @@ spec:
           resources:
             # No CPU limit: Coraza's CRS evaluation is bursty per request and a CFS quota
             # throttles it even on an idle node. Memory stays capped.
+            # Limit 512Mi -> 384Mi (2026-12-19), request unchanged; see backend-waf.yaml.
+            # Raise the limit and GOMEMLIMIT together if the peak nears ~300Mi.
             requests:
               cpu: 50m
               memory: 96Mi
             limits:
-              memory: 512Mi
+              memory: 384Mi
       volumes:
         - name: caddy-config
           configMap:

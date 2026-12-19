@@ -148,7 +148,11 @@ run_suite() { # waf
   local image="${TEST_IMAGE:-$(deployment_image "$waf")}"
   local cfg="$WORK/$waf"
   local zone=general
-  [ "$waf" = backend ] && zone=api
+  # The backend WAF proxies only /api/* and answers 404 elsewhere (SEC-28), so its
+  # generic identity, rate-limit and IPv6 requests go under /api/; the frontend
+  # WAF keeps them at the site root.
+  local base=""
+  [ "$waf" = backend ] && zone=api && base=/api/waf-test
   local upstream="${NAME_PREFIX}upstream" edge="${NAME_PREFIX}edge" envoy="${NAME_PREFIX}envoy"
   local caddy="${NAME_PREFIX}caddy" ca="${NAME_PREFIX}ca" ca2="${NAME_PREFIX}ca2" cb="${NAME_PREFIX}cb"
   local ca3="${NAME_PREFIX}ca3" ca4="${NAME_PREFIX}ca4"
@@ -205,21 +209,35 @@ run_suite() { # waf
   done
   [ -n "$ready" ] || fail "$waf: WAF did not become ready"
 
+  if [ "$waf" = backend ]; then
+    say "$waf: only /api/* is proxied (SEC-28)"
+    local outside_before outside_after path
+    outside_before="$(upstream_count "$upstream" "$CA")"
+    for path in / /api /apifoo /actuator/health; do
+      r="$(req "$ca" "http://$edge:8080$path")"
+      [ "$(json_field "$r" status)" = 404 ] \
+        || fail "$waf: $path outside /api/* was not answered with 404: $r"
+    done
+    outside_after="$(upstream_count "$upstream" "$CA")"
+    [ "$outside_after" = "$outside_before" ] \
+      || fail "$waf: a request outside /api/* reached the upstream"
+  fi
+
   say "$waf: client identity"
-  r="$(req "$ca" "http://$edge:8080/")"
+  r="$(req "$ca" "http://$edge:8080$base/")"
   [ "$(json_field "$r" status)" = 200 ] || fail "$waf: proxied request failed: $r"
   [ "$(body_field "$r" x_real_ip)" = "$CA" ] \
     || fail "$waf: proxied identity is $(body_field "$r" x_real_ip), want $CA"
 
-  r="$(req "$ca" "http://$edge:8080/" "X-Forwarded-For: 1.2.3.4" "CF-Connecting-IP: 5.6.7.8")"
+  r="$(req "$ca" "http://$edge:8080$base/" "X-Forwarded-For: 1.2.3.4" "CF-Connecting-IP: 5.6.7.8")"
   [ "$(body_field "$r" x_real_ip)" = "$CA" ] \
     || fail "$waf: forged headers via Cloudflare won the identity: $(body_field "$r" x_real_ip)"
 
-  r="$(req "$ca" "http://$envoy:8080/" "X-Forwarded-For: 1.2.3.4" "CF-Connecting-IP: 5.6.7.8")"
+  r="$(req "$ca" "http://$envoy:8080$base/" "X-Forwarded-For: 1.2.3.4" "CF-Connecting-IP: 5.6.7.8")"
   [ "$(body_field "$r" x_real_ip)" = "$CA" ] \
     || fail "$waf: forged headers on the direct path won the identity: $(body_field "$r" x_real_ip)"
 
-  r="$(req "$podclient" "http://$envoy:8080/" "X-Forwarded-For: 1.2.3.4")"
+  r="$(req "$podclient" "http://$envoy:8080$base/" "X-Forwarded-For: 1.2.3.4")"
   [ "$(body_field "$r" x_real_ip)" = "$POD" ] \
     || fail "$waf: pod address was skipped as a trusted hop: $(body_field "$r" x_real_ip)"
 
@@ -227,7 +245,7 @@ run_suite() { # waf
   local before after allowed=0 denied=0 retry="" status
   before="$(upstream_count "$upstream" "$CA2")"
   for i in $(seq 1 8); do
-    r="$(req "$ca2" "http://$envoy:8080/burst?i=$i")"
+    r="$(req "$ca2" "http://$envoy:8080$base/burst?i=$i")"
     status="$(json_field "$r" status)"
     case "$status" in
       200) allowed=$((allowed + 1)) ;;
@@ -257,7 +275,7 @@ run_suite() { # waf
     *) fail "$waf: access logs do not carry rate_limit_zone=$zone on a 429" ;;
   esac
 
-  r="$(req "$cb" "http://$envoy:8080/")"
+  r="$(req "$cb" "http://$envoy:8080$base/")"
   [ "$(json_field "$r" status)" = 200 ] || fail "$waf: independent client was blocked: $r"
   [ "$(body_field "$r" x_real_ip)" = "$CB" ] || fail "$waf: client B identity wrong"
 
@@ -274,23 +292,38 @@ run_suite() { # waf
   [ "$(upstream_count "$upstream" "$HZ")" -eq "$hz_before" ] \
     || fail "$waf: a probe request reached the upstream"
 
-  # Through the proxy (X-Forwarded-For present) the same path is ordinary
-  # traffic: Coraza and the limiter apply and allowed requests go upstream.
-  local g_allowed=0 g_denied=0
-  for i in $(seq 1 8); do
-    r="$(req "$hzclient" "http://$envoy:8080/waf-healthz?i=$i")"
-    case "$(json_field "$r" status)" in
-      200)
-        [ "$(body_field "$r" path)" = "/waf-healthz?i=$i" ] \
-          || fail "$waf: proxied /waf-healthz was answered by Caddy, not the upstream: $r"
-        g_allowed=$((g_allowed + 1)) ;;
-      429) g_denied=$((g_denied + 1)) ;;
-      *) fail "$waf: unexpected status on a proxied /waf-healthz: $r" ;;
-    esac
-  done
-  printf 'gateway /waf-healthz allowed=%s denied=%s\n' "$g_allowed" "$g_denied"
-  [ "$g_allowed" -ge 1 ] && [ "$g_denied" -ge 1 ] \
-    || fail "$waf: /waf-healthz through the Gateway is not rate limited"
+  if [ "$waf" = backend ]; then
+    # Through the proxy (X-Forwarded-For present) /waf-healthz is outside /api/*,
+    # so the backend WAF answers 404 itself (SEC-28): never the probe's "healthy",
+    # never the upstream.
+    local g_404=0
+    for i in $(seq 1 8); do
+      r="$(req "$hzclient" "http://$envoy:8080/waf-healthz?i=$i")"
+      [ "$(json_field "$r" status)" = 404 ] && g_404=$((g_404 + 1)) \
+        || fail "$waf: a proxied /waf-healthz was not answered with 404 (SEC-28): $r"
+    done
+    printf 'gateway /waf-healthz 404=%s\n' "$g_404"
+    [ "$(upstream_count "$upstream" "$HZ")" -eq "$hz_before" ] \
+      || fail "$waf: a proxied /waf-healthz reached the upstream"
+  else
+    # Through the proxy (X-Forwarded-For present) the same path is ordinary
+    # traffic: Coraza and the limiter apply and allowed requests go upstream.
+    local g_allowed=0 g_denied=0
+    for i in $(seq 1 8); do
+      r="$(req "$hzclient" "http://$envoy:8080/waf-healthz?i=$i")"
+      case "$(json_field "$r" status)" in
+        200)
+          [ "$(body_field "$r" path)" = "/waf-healthz?i=$i" ] \
+            || fail "$waf: proxied /waf-healthz was answered by Caddy, not the upstream: $r"
+          g_allowed=$((g_allowed + 1)) ;;
+        429) g_denied=$((g_denied + 1)) ;;
+        *) fail "$waf: unexpected status on a proxied /waf-healthz: $r" ;;
+      esac
+    done
+    printf 'gateway /waf-healthz allowed=%s denied=%s\n' "$g_allowed" "$g_denied"
+    [ "$g_allowed" -ge 1 ] && [ "$g_denied" -ge 1 ] \
+      || fail "$waf: /waf-healthz through the Gateway is not rate limited"
+  fi
 
   # Request bodies that reach SecRequestBodyLimit (64 KiB) are refused with 413
   # before the CRS inspects them (and so without counting against a rate-limit
@@ -303,7 +336,7 @@ run_suite() { # waf
   [ "$(json_field "$r" status)" = 200 ] \
     || fail "$waf: a 32 KiB body was not forwarded: $(json_field "$r" status)"
 
-  r="$(req "$podclient" "http://$envoy:8080/api?q=1%20UNION%20SELECT%201")"
+  r="$(req "$podclient" "http://$envoy:8080/api/?q=1%20UNION%20SELECT%201")"
   [ "$(json_field "$r" status)" = 403 ] || fail "$waf: Coraza did not block the SQLi test: $r"
 
   say "$waf: rule set"
@@ -327,7 +360,7 @@ run_suite() { # waf
   # behind 1000 filler arguments is never shown to the CRS rules.
   local filler
   filler="$(python3 -c 'print("&".join(f"a{i}=1" for i in range(1000)))')"
-  r="$(req "$podclient" "http://$envoy:8080/api?$filler&q=1%20UNION%20SELECT%201")"
+  r="$(req "$podclient" "http://$envoy:8080/api/?$filler&q=1%20UNION%20SELECT%201")"
   [ "$(json_field "$r" status)" = 400 ] \
     || fail "$waf: a payload behind 1000 filler arguments was not rejected: $(json_field "$r" status)"
 
@@ -391,12 +424,12 @@ run_suite() { # waf
   # requests key on the IPv6 address instead of the client container's IPv4.
   local v6_allowed=0 v6_denied=0 same64 other64
   for i in $(seq 1 6); do
-    r="$(req "$ca4" "http://$edge:8080/ipv6?i=$i" "X-Test-Client: 2001:db8:aaaa::1")"
+    r="$(req "$ca4" "http://$edge:8080$base/ipv6?i=$i" "X-Test-Client: 2001:db8:aaaa::1")"
     [ "$(json_field "$r" status)" = 200 ] && v6_allowed=$((v6_allowed + 1)) || v6_denied=$((v6_denied + 1))
   done
-  r="$(req "$ca4" "http://$edge:8080/ipv6?same64" "X-Test-Client: 2001:db8:aaaa::2")"
+  r="$(req "$ca4" "http://$edge:8080$base/ipv6?same64" "X-Test-Client: 2001:db8:aaaa::2")"
   same64="$(json_field "$r" status)"
-  r="$(req "$ca4" "http://$edge:8080/ipv6?other64" "X-Test-Client: 2001:db8:bbbb::1")"
+  r="$(req "$ca4" "http://$edge:8080$base/ipv6?other64" "X-Test-Client: 2001:db8:bbbb::1")"
   other64="$(json_field "$r" status)"
   printf 'v6 allowed=%s denied=%s same64=%s other64=%s\n' \
     "$v6_allowed" "$v6_denied" "$same64" "$other64"
