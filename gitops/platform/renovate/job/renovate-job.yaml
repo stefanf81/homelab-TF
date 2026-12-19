@@ -11,7 +11,7 @@ spec:
   # Evaluated in Europe/Brussels by the operator's TZ environment variable.
   schedule: "17 3 * * *"
   # Tag and digest: Renovate bumps both; validate-renovate.yaml reads the tag.
-  image: renovate/renovate:45.35.2@sha256:180e4b004327273361388434e62b916fc8555e8041ff5ec1a997df9b2a9cccdb
+  image: renovate/renovate:45.38.0@sha256:a1ea1f30a26c3d3ae6fdfcaa1698d715a7c6edb11a20da25f72b29ad39475979
   provider:
     name: github
   discoveryFilters:
