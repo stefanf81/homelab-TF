@@ -190,14 +190,19 @@ spec:
             #    1536Mi request. taskflow-enterprise BENCHMARKS.md §65 measured it at a 2560M
             #    limit: boot +0.6 s, peak RSS 624 -> 1418 MiB, GC pauses while booting 54 -> 33.
             #  - UseStringDeduplication: modest heap reduction for string-heavy workloads.
-            #  - ParallelRefProcEnabled: speeds GC reference processing.
-            #  - DisableExplicitGC: blocks Full GCs triggered by System.gc() calls.
+            #  - ExplicitGCInvokesConcurrent (not DisableExplicitGC): when direct buffers reach
+            #    MaxDirectMemorySize the JDK calls System.gc() so unreachable ones are freed.
+            #    Disabled, that call did nothing, the allocation failed with "Cannot reserve
+            #    direct buffer memory" and ExitOnOutOfMemoryError restarted the container;
+            #    concurrent, it starts a G1 concurrent cycle, not a stop-the-world full GC.
+            #    ParallelRefProcEnabled is not set: G1 enables it by default.
+            #    taskflow-enterprise BENCHMARKS.md §97.
             #  - GC logging to /var/log/taskflow/gc.log (5 files × 10 MiB).
             #  - HeapDumpOnOutOfMemoryError writes java_pid<pid>.hprof to the same disk-backed
             #    directory. It survives a container restart, NOT pod deletion. An existing
             #    dump is never overwritten: remove it after analysis so the next OOM can dump.
             - name: JAVA_TOOL_OPTIONS
-              value: "-XX:ActiveProcessorCount=2 -XX:+UseG1GC -XX:MaxRAMPercentage=50.0 -XX:InitialRAMPercentage=50.0 -XX:MaxGCPauseMillis=100 -XX:+ExitOnOutOfMemoryError -XX:+UseStringDeduplication -XX:+AlwaysPreTouch -XX:+ParallelRefProcEnabled -XX:+DisableExplicitGC -XX:MaxDirectMemorySize=256m -XX:MaxMetaspaceSize=256m -Xlog:gc*:file=/var/log/taskflow/gc.log:time,uptime,level,tags:filecount=5,filesize=10m -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/var/log/taskflow"
+              value: "-XX:ActiveProcessorCount=2 -XX:+UseG1GC -XX:MaxRAMPercentage=50.0 -XX:InitialRAMPercentage=50.0 -XX:MaxGCPauseMillis=100 -XX:+ExitOnOutOfMemoryError -XX:+UseStringDeduplication -XX:+AlwaysPreTouch -XX:+ExplicitGCInvokesConcurrent -XX:MaxDirectMemorySize=256m -XX:MaxMetaspaceSize=256m -Xlog:gc*:file=/var/log/taskflow/gc.log:time,uptime,level,tags:filecount=5,filesize=10m -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/var/log/taskflow"
             # glibc-only allocator cap (Ubuntu 26.04 base since the Alpine->resolute
             # migration): arenas default to 8 x cores and the JVM's worker/carrier
             # threads spread native allocations across them, padding RSS. Measured

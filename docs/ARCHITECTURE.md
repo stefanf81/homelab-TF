@@ -230,7 +230,7 @@ VictoriaMetrics TSDB ──▶ 8Gi Proxmox CSI PVC
 | Image | `ghcr.io/stefanf81/taskflow-backend:latest` (digest-pinned by Flux) |
 | Replicas | 1 |
 | JVM Heap | Fixed 1 GiB — owned by the deployment's `JAVA_TOOL_OPTIONS` via `-XX:MaxRAMPercentage=50.0 -XX:InitialRAMPercentage=50.0` at the 2 GiB limit |
-| GC | G1 with StringDedup, AlwaysPreTouch, ParallelRefProc, DisableExplicitGC |
+| GC | G1 with StringDedup, AlwaysPreTouch, ExplicitGCInvokesConcurrent (System.gc() starts a concurrent cycle, so direct buffers can still be reclaimed) |
 | Base OS / runtime | Ubuntu 26.04 LTS (Java 25 AOT cache via `-XX:AOTCache`); `MALLOC_ARENA_MAX=2` caps glibc arenas (BENCHMARKS.md §51) |
 | OOM Policy | `-XX:+ExitOnOutOfMemoryError` + `-XX:+HeapDumpOnOutOfMemoryError` (`/var/log/taskflow`) |
 | Resources | CPU: 500m request, no limit; Memory: 1536Mi request / 2Gi limit (Burstable QoS) |

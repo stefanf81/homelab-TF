@@ -18,7 +18,7 @@ env:
       -XX:ActiveProcessorCount=2 -XX:MaxRAMPercentage=50.0 -XX:InitialRAMPercentage=50.0
       -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:+ExitOnOutOfMemoryError
       -XX:+UseStringDeduplication -XX:+AlwaysPreTouch
-      -XX:+ParallelRefProcEnabled -XX:+DisableExplicitGC
+      -XX:+ExplicitGCInvokesConcurrent
       -XX:MaxDirectMemorySize=256m -XX:MaxMetaspaceSize=256m
       -Xlog:gc*:file=/var/log/taskflow/gc.log:time,uptime,level,tags:filecount=5,filesize=10m
       -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/var/log/taskflow
