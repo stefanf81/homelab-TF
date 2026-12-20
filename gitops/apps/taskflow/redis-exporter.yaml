@@ -77,11 +77,14 @@ spec:
               drop:
                 - ALL
           resources:
+            # Measured 2026-12-20 (v1.100.0, a ~2 MB Redis like production's): RSS
+            # 15.9 MiB idle, 18.1 MiB peak after 300 sequential and 100 parallel scrapes.
+            # Request 32Mi -> 24Mi, limit 128Mi -> 48Mi.
             requests:
               cpu: 10m
-              memory: 32Mi
+              memory: 24Mi
             limits:
-              memory: 128Mi
+              memory: 48Mi
           volumeMounts:
             - name: tmp
               mountPath: /tmp

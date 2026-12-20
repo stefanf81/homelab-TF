@@ -102,11 +102,15 @@ spec:
               drop:
                 - ALL
           resources:
+            # Measured 2026-12-20 (v0.21.1, these collectors, PostgreSQL 16 with
+            # pg_stat_statements and 20 tables): RSS 15.6 MiB idle, 23.0 MiB after 300
+            # sequential scrapes, 28.6 MiB peak under 10 parallel scrapes (vmagent sends
+            # one at a time). Request stays at 32Mi; limit 128Mi -> 64Mi.
             requests:
               cpu: 10m
               memory: 32Mi
             limits:
-              memory: 128Mi
+              memory: 64Mi
           volumeMounts:
             - name: tmp
               mountPath: /tmp
