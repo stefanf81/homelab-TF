@@ -160,14 +160,16 @@ spec:
             # Never add -Xshare:* here: the JVM refuses to start when it is combined with
             # the image's -XX:AOTCache, regardless of argument order.
             #
-            # Heap: -XX:MaxRAMPercentage=50.0 sizes the heap to 50% of the 2Gi cgroup
-            # limit = 1 GiB, leaving ~1 GiB for off-heap (metaspace + Netty/Lettuce
-            # direct buffers + thread stacks + GC + native). 50% (not 75%) is deliberate:
-            # this workload uses Lettuce + OpenTelemetry direct buffers plus ~200 Tomcat
-            # thread stacks, and 75% historically OOMKilled the 2 Gi pod under load.
-            # Keep this limit/heap unchanged: the 2026-11-03 review found a summed heap
-            # peak of ~221MiB, but light observed traffic and gaps in the 14d telemetry
-            # do not establish safety under load. Only the scheduling request is reduced.
+            # Heap: -XX:MaxRAMPercentage=50.0 sizes the heap to 50% of the 1280Mi cgroup
+            # limit = 640 MiB, leaving ~640 MiB for off-heap (metaspace + code cache +
+            # Netty/Lettuce direct buffers + thread stacks + GC + native). 50% (not 75%) is
+            # deliberate: 75% historically OOMKilled the then-2Gi pod under load.
+            # Sized by the mixed load test in taskflow-enterprise BENCHMARKS.md §98
+            # (2026-12-21; public reads, logged-in customers booking, admins listing and
+            # searching, up to 2,150 req/s): heap used peaked at 147-168 MiB and the live
+            # set after GC at <=146 MiB whatever the maximum; 512 MiB and 1 GiB heaps were
+            # indistinguishable; RSS was 480-540 MiB, ~370 MiB of it off-heap. 640 MiB is
+            # ~3.8x the peak heap used. Was 2Gi / 1 GiB until then.
             #
             # Off-heap caps: MaxDirectMemorySize=256m caps Netty/Lettuce/OTLP direct
             # buffers. MaxMetaspaceSize=256m caps class-metadata growth. These do not
@@ -250,12 +252,13 @@ spec:
             # Memory: reserve 1Gi against a ~588Mi sampled 14d working-set peak and
             # ~938Mi cgroup peak since this container started (reviewed 2026-11-03), both
             # measured before the heap was pre-touched; with pre-touch gone (JAVA_TOOL_OPTIONS
-            # above) the pod is back near that working set. Was 1536Mi, sized for the
-            # pre-touched ~1.15 GiB. The 2Gi limit and 1Gi max heap stay as the ceiling for
-            # bursts pending a representative load test. With no CPU limit the pod
+            # above) the pod is back near that working set. 768Mi since 2026-12-21 (1Gi
+            # after the pre-touch removal, 1536Mi before it): the §98 load test peaked at
+            # ~540 MiB RSS at 2,150 req/s. With no CPU limit the pod
             # remains Burstable (not Guaranteed); usage can exceed its memory request,
             # and taskflow-critical priority does not guarantee immunity from eviction.
-            # If container_memory_working_set_bytes settles above ~900Mi, raise this.
+            # If container_memory_working_set_bytes settles above ~700Mi, raise this; if it
+            # approaches ~1Gi, raise the 1280Mi limit (the heap follows at 50%).
             # MALLOC_ARENA_MAX=2 (env above) additionally caps glibc arena padding
             # (BENCHMARKS.md §51).
             # Ephemeral storage: the kubelet counts this container's logs (5 x 10Mi
@@ -264,10 +267,10 @@ spec:
             # evicted (eviction would delete the dump). Usage is ~3MiB (2026-12-18).
             requests:
               cpu: 500m
-              memory: 1Gi
+              memory: 768Mi
               ephemeral-storage: 256Mi
             limits:
-              memory: 2Gi
+              memory: 1280Mi
               ephemeral-storage: 2560Mi
           startupProbe:
             httpGet:
