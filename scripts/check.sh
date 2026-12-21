@@ -84,7 +84,8 @@ monitoring_offline() {
     ruby "$m"/validate-dashboard-provisioning.rb "$PWD" &&
     ruby "$m"/validate-monitoring-configs.rb &&
     ruby "$m"/validate-startup-scope.rb &&
-    ruby "$m"/validate-loki-version.rb gitops/monitoring/logging/loki-release.yaml gitops/monitoring/logging/repositories.yaml &&
+    # Absolute paths, as validate-configs.sh passes them (a relative script path once hid a bug).
+    ruby "$PWD/$m/validate-loki-version.rb" "$PWD/gitops/monitoring/logging/loki-release.yaml" "$PWD/gitops/monitoring/logging/repositories.yaml" &&
     (cd "$m"/query-parse && go test ./...)
 }
 actionlint_step() {
