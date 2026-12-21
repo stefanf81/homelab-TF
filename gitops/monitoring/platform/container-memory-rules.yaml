@@ -1,12 +1,15 @@
-# Container memory alerts for the taskflow and monitoring namespaces (REL-01 delivery:
-# notify="true" reaches the phone receiver, gitops/monitoring/platform/release.yaml).
+# Container memory alerts for the taskflow, monitoring and kube-system namespaces (REL-01
+# delivery: notify="true" reaches the phone receiver, gitops/monitoring/platform/release.yaml).
 #
 # The 2026-12 memory work (homelab-TF #167-#184) tightened about a dozen limits, several
 # sized from local measurements rather than production peaks (the WAFs, the exporters,
 # the backend after the taskflow-enterprise BENCHMARKS.md §98 load test). Until then the
 # only memory alert was LokiHighMemory, and the bundled KubePodCrashLooping fires only
 # after repeated restarts, so a single OOM kill went unnoticed. These two rules close
-# that gap; the manifests' comments say which limit to raise.
+# that gap; the manifests' comments say which limit to raise. kube-system is included for
+# the Cilium agent (the node's networking; request 384Mi below its 300-490Mi steady use,
+# 1Gi limit) and its Envoy, operator and Hubble pods; containers without a memory limit
+# produce no near-limit ratio, only OOM kills.
 #
 # Metrics: cAdvisor container_memory_working_set_bytes (kubelet scrape, container/pod/
 # namespace labels kept) and kube-state-metrics, the same series LokiHighMemory uses.
@@ -26,11 +29,11 @@ spec:
         - alert: ContainerMemoryNearLimit
           expr: |
             max by (namespace, pod, container) (
-              container_memory_working_set_bytes{namespace=~"taskflow|monitoring", container!="", container!="POD", container!="loki"}
+              container_memory_working_set_bytes{namespace=~"taskflow|monitoring|kube-system", container!="", container!="POD", container!="loki"}
             )
               / on (namespace, pod, container)
             max by (namespace, pod, container) (
-              kube_pod_container_resource_limits{namespace=~"taskflow|monitoring", resource="memory"}
+              kube_pod_container_resource_limits{namespace=~"taskflow|monitoring|kube-system", resource="memory"}
             )
               > 0.9
           for: 15m
@@ -55,12 +58,12 @@ spec:
         - alert: ContainerOOMKilled
           expr: |
             max by (namespace, pod, container) (
-              kube_pod_container_status_last_terminated_reason{namespace=~"taskflow|monitoring", reason="OOMKilled"}
+              kube_pod_container_status_last_terminated_reason{namespace=~"taskflow|monitoring|kube-system", reason="OOMKilled"}
             )
               * on (namespace, pod, container)
             max by (namespace, pod, container) (
-              kube_pod_container_status_restarts_total{namespace=~"taskflow|monitoring"}
-                - min_over_time(kube_pod_container_status_restarts_total{namespace=~"taskflow|monitoring"}[15m])
+              kube_pod_container_status_restarts_total{namespace=~"taskflow|monitoring|kube-system"}
+                - min_over_time(kube_pod_container_status_restarts_total{namespace=~"taskflow|monitoring|kube-system"}[15m])
             )
               > 0
           labels:
