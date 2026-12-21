@@ -149,7 +149,7 @@ of argument data, so raise the limit only for a real need and only on the WAF th
 
 ## False-positive regression test
 
-`gitops/images/taskflow-caddy-coraza/tests/benign-corpus.py`, run by `run-tests.sh` for both WAFs (so by the
+`images/taskflow-caddy-coraza/tests/benign-corpus.py`, run by `run-tests.sh` for both WAFs (so by the
 image build and by "Validate WAF behaviour"), sends 45 legitimate requests shaped exactly like the ones
 taskflow-enterprise sends (paths, methods and field names from its Angular `core/api` clients and Spring
 request records; free text with the punctuation real names, reviews and admin text contain) and pins each
@@ -270,7 +270,7 @@ SecRuleUpdateTargetById 942100 "!REQUEST_COOKIES:campaign"
      "$img" validate --config /etc/caddy/Caddyfile --adapter caddyfile
    rm -rf "$tmp"
    ```
-   `gitops/images/taskflow-caddy-coraza/tests/validate-configs.sh` does the same
+   `images/taskflow-caddy-coraza/tests/validate-configs.sh` does the same
    for both WAFs (it also needs Helm and kubectl, for the dashboard checks).
 6. Reconcile (Reloader rolls the WAF; see `docs/TASKFLOW_WAF_RUNBOOK.md` § "Apply Caddyfile changes") and replay the test request. Confirm the false positive is gone and the rule still fires on other inputs.
 7. Reconcile and repeat the replay tests after every exclusion or CRS change.

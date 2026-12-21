@@ -16,7 +16,7 @@
 
 The image is built automatically by
 `.github/workflows/build-taskflow-caddy-coraza.yaml` when
-`gitops/images/taskflow-caddy-coraza/` changes. The manual steps below are a
+`images/taskflow-caddy-coraza/` changes. The manual steps below are a
 fallback.
 
 The published tag should use the version and revision declared by the builder
@@ -40,7 +40,7 @@ first; the reverse, new ConfigMaps on an older image, fails at Caddy start).
 
 CI lints the Dockerfile (hadolint), builds the image, runs the identity,
 rate-limit and false-positive regression suite in
-`gitops/images/taskflow-caddy-coraza/tests/` on every PR that
+`images/taskflow-caddy-coraza/tests/` on every PR that
 touches the image directory or the workflow, fails on HIGH/CRITICAL Trivy findings
 that have a fix, and on `main` publishes through `.github/workflows/publish-image.yaml`:
 a cold build pushed by digest, Trivy again on that digest, then a cosign signature
@@ -70,8 +70,8 @@ Run them locally with:
 ```bash
 # Without TEST_IMAGE each WAF is tested with the image its Deployment pins;
 # set TEST_IMAGE=<image> to test a candidate build.
-gitops/images/taskflow-caddy-coraza/tests/run-tests.sh
-gitops/images/taskflow-caddy-coraza/tests/validate-configs.sh
+images/taskflow-caddy-coraza/tests/run-tests.sh
+images/taskflow-caddy-coraza/tests/validate-configs.sh
 ```
 
 For a manual publish, the account or token used by `docker push` needs package
@@ -85,12 +85,12 @@ publish only a revision CI has not published (bump `IMAGE_REVISION` first):
 
 ```bash
 # Tag <caddy>-coraza<coraza>-r<revision>, derived from the Dockerfile ARGs
-D=gitops/images/taskflow-caddy-coraza/Dockerfile
+D=images/taskflow-caddy-coraza/Dockerfile
 IMAGE="ghcr.io/stefanf81/taskflow-caddy-coraza:$(sed -n 's/^FROM caddy:\([0-9.]*\)-builder-alpine@.*/\1/p' "$D")-coraza$(sed -n 's/^ARG CORAZA_CADDY_VERSION=v//p' "$D")-$(sed -n 's/^ARG IMAGE_REVISION=//p' "$D")"
 
 # Build for linux/amd64 (k3s node architecture)
 docker buildx build --platform linux/amd64 --load -t "$IMAGE" \
-  gitops/images/taskflow-caddy-coraza
+  images/taskflow-caddy-coraza
 
 # Authenticate to GHCR (requires write:packages; prefer a classic PAT — gho_ tokens may lack GHCR scopes)
 read -r -s GITHUB_TOKEN
@@ -431,7 +431,7 @@ a collection-health indicator.
 
 ### Dashboard validation
 
-Run `gitops/images/taskflow-caddy-coraza/tests/validate-configs.sh` (Docker, Helm, Ruby,
+Run `images/taskflow-caddy-coraza/tests/validate-configs.sh` (Docker, Helm, Ruby,
 Python 3 and kubectl required). It validates the shipped Caddyfiles, dashboard JSON and layout,
 panel/target identifiers, datasource-specific query modes, interval settings,
 and variable references against declared variables and supported Grafana
@@ -675,7 +675,7 @@ zone or deploy an older nginx image without re-running the test below.
 The resolver is **10.43.0.10**, the `kube-dns` ClusterIP pinned in
 `gitops/infrastructure/controllers/coredns/release.yaml`; change both together.
 A longer startup probe would not help: the exit happens at configuration load.
-`python3 gitops/monitoring/tests/validate-nginx-dns-startup.py` reproduces the failure
+`python3 tests/monitoring/validate-nginx-dns-startup.py` reproduces the failure
 and tests the config in disposable network-disabled containers.
 
 #### `exec /usr/bin/caddy: operation not permitted`

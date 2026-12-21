@@ -44,7 +44,7 @@ not a WAF replacement, and it is never duplicated into Caddy/Coraza.
 
 | Component | Location | Notes |
 |---|---|---|
-| Synchronizer image | `gitops/images/abuseipdb-sync/` + `.github/workflows/build-abuseipdb-sync.yaml` | Go, distroless, public GHCR package `ghcr.io/stefanf81/abuseipdb-sync` (`0.3.5-r12`, signed and attested by `publish-image.yaml`, pinned by digest in `deployment.yaml`) |
+| Synchronizer image | `images/abuseipdb-sync/` + `.github/workflows/build-abuseipdb-sync.yaml` | Go, distroless, public GHCR package `ghcr.io/stefanf81/abuseipdb-sync` (`0.3.5-r12`, signed and attested by `publish-image.yaml`, pinned by digest in `deployment.yaml`) |
 | Controller manifests | `gitops/platform/abuseipdb/` | Deployment, SA, RBAC, config, secret, Service, network policies |
 | Flux Kustomization | `gitops/clusters/taskflow/abuseipdb.yaml` | `dependsOn: infra-controllers`, SOPS decryption |
 | Deny policy | `gitops/infrastructure/configs/cilium/abuseipdb-ingress-deny.yaml` | Active: `reserved:ingress` ingest deny via `cidrGroupRef` |
@@ -408,7 +408,7 @@ more so future restarts use the normal lookback.
 ### Stage 1 — build and review
 
 ```bash
-cd gitops/images/abuseipdb-sync && go vet ./... && go test ./...
+cd images/abuseipdb-sync && go vet ./... && go test ./...
 # a Go/Dockerfile change needs a new APP_VERSION or IMAGE_REVISION in the
 # Dockerfile (the workflow fails otherwise); push to main triggers
 # .github/workflows/build-abuseipdb-sync.yaml, which publishes a signed and

@@ -62,10 +62,10 @@ Updating a dashboard:
 
 1. Edit the JSON file (keep the `uid` and the datasource template variables).
 2. Run the dashboard validation:
-   `ruby gitops/monitoring/tests/validate-dashboards.rb gitops/monitoring/logging/dashboards/*.json gitops/monitoring/app/dashboards/*.json`
+   `ruby tests/monitoring/validate-dashboards.rb gitops/monitoring/logging/dashboards/*.json gitops/monitoring/app/dashboards/*.json`
    (add `LOKI_URL=...` for LogQL parsing) or the full suite
-   `gitops/images/taskflow-caddy-coraza/tests/validate-configs.sh`
-   (requires docker, go, helm, ruby, python3 and kubectl). Without Docker, `go run .` in `gitops/monitoring/tests/query-parse` parses every query with the deployed LogQL and MetricsQL parsers (see `tests/README.md`). The suite also renders both
+   `images/taskflow-caddy-coraza/tests/validate-configs.sh`
+   (requires docker, go, helm, ruby, python3 and kubectl). Without Docker, `go run .` in `tests/monitoring/query-parse` parses every query with the deployed LogQL and MetricsQL parsers (see `tests/README.md`). The suite also renders both
    Kustomizations with `kubectl kustomize` and fails if a JSON file is not
    provisioned by their `configMapGenerator`s, drifts from its rendered
    ConfigMap, lacks the `grafana_dashboard` label, or has no valid relative
@@ -73,7 +73,7 @@ Updating a dashboard:
    editing a `kustomization.yaml`.
 3. Commit; Flux applies the updated ConfigMap and the sidecar reloads Grafana.
 4. After Flux has reconciled, check the live cluster:
-   `python3 gitops/monitoring/tests/verify-dashboards-live.py --grafana --ranges all`
+   `python3 tests/monitoring/verify-dashboards-live.py --grafana --ranges all`
    (needs kubectl; opens temporary port-forwards). It runs every dashboard
    query against VMSingle and Loki with the default variables (ERROR fails,
    EMPTY is reported as "No data right now"), checks the label sources and

@@ -51,7 +51,7 @@ module DashboardVersionValidation
   DOCUMENTS = [
     "gitops/monitoring/*/dashboards/SOURCE.md",
     "gitops/monitoring/*/dashboards/*.json",
-    "gitops/monitoring/tests/README.md"
+    "tests/monitoring/README.md"
   ].freeze
 
   Mention = Struct.new(:component, :path, :line, :text, :version, :chart, keyword_init: true)
@@ -257,7 +257,7 @@ end
 
 if $PROGRAM_NAME == __FILE__
   begin
-    root = ARGV.first || File.expand_path("../../..", __dir__)
+    root = ARGV.first || File.expand_path("../..", __dir__)
     DashboardVersionValidation.run(root)
   rescue StandardError => error
     warn error.message

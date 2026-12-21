@@ -1,4 +1,4 @@
-module github.com/stefanf81/homelab-tf/gitops/monitoring/tests/query-parse
+module github.com/stefanf81/homelab-tf/tests/monitoring/query-parse
 
 go 1.26.10
 

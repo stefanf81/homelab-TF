@@ -3,9 +3,9 @@
 
 Run it after a dashboard, scrape or Alloy change has been reconciled by Flux:
 
-    python3 gitops/monitoring/tests/verify-dashboards-live.py
-    python3 gitops/monitoring/tests/verify-dashboards-live.py --ranges all
-    python3 gitops/monitoring/tests/verify-dashboards-live.py --grafana --spoof-url https://taskflow.example
+    python3 tests/monitoring/verify-dashboards-live.py
+    python3 tests/monitoring/verify-dashboards-live.py --ranges all
+    python3 tests/monitoring/verify-dashboards-live.py --grafana --spoof-url https://taskflow.example
 
 What it does (read-only, except the opt-in WAF spoof request):
 
@@ -59,7 +59,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[3]
+REPO = Path(__file__).resolve().parents[2]
 DASHBOARD_DIRS = [
     REPO / "gitops/monitoring/app/dashboards",
     REPO / "gitops/monitoring/logging/dashboards",

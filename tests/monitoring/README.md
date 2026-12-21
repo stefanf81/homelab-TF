@@ -2,19 +2,19 @@
 
 Offline checks for the Grafana dashboards, the Alloy/Loki/VictoriaMetrics configuration and the
 WAF-derived metrics. They are orchestrated by
-`gitops/images/taskflow-caddy-coraza/tests/validate-configs.sh` (CI: `validate-waf-config.yaml`),
+`images/taskflow-caddy-coraza/tests/validate-configs.sh` (CI: `validate-waf-config.yaml`),
 which also validates the WAF ConfigMaps.
 
 Run without Docker (Ruby, Helm and Kustomize/kubectl only):
 
 ```sh
-ruby gitops/monitoring/tests/validate-dashboards.rb gitops/monitoring/*/dashboards/*.json
-ruby gitops/monitoring/tests/validate-dashboard-provisioning.rb "$PWD"
-ruby gitops/monitoring/tests/validate-monitoring-configs.rb
-ruby gitops/monitoring/tests/validate-startup-scope.rb
-ruby gitops/monitoring/tests/validate-dashboards-test.rb
-ruby gitops/monitoring/tests/validate-dashboard-versions.rb
-ruby gitops/monitoring/tests/validate-dashboard-versions-test.rb
+ruby tests/monitoring/validate-dashboards.rb gitops/monitoring/*/dashboards/*.json
+ruby tests/monitoring/validate-dashboard-provisioning.rb "$PWD"
+ruby tests/monitoring/validate-monitoring-configs.rb
+ruby tests/monitoring/validate-startup-scope.rb
+ruby tests/monitoring/validate-dashboards-test.rb
+ruby tests/monitoring/validate-dashboard-versions.rb
+ruby tests/monitoring/validate-dashboard-versions-test.rb
 ```
 
 Every dashboard query (panels, collapsed rows, annotations, `label_values()` selectors) is parsed
@@ -24,7 +24,7 @@ VictoriaMetrics v1.158.0 builds with, so `increase_pure` and `topk_max` are acce
 would reject them). It needs Go and module downloads, not Docker or a cluster:
 
 ```sh
-(cd gitops/monitoring/tests/query-parse && go test ./... && go run . ../../*/dashboards/*.json)
+(cd tests/monitoring/query-parse && go test ./... && go run . ../../*/dashboards/*.json)
 ```
 
 Grafana variables are replaced first (`$__range` 6h, `$__interval` 5m, `$__rate_interval` 2m,
@@ -72,7 +72,7 @@ other namespaces/applications/containers and retained ANSI bodies must survive.
 Fixtures preserve Kubernetes-style LF/CRLF terminators through a JSON decoding
 wrapper; testing only file tails would miss their newline-handling difference.
 
-`python3 gitops/monitoring/tests/validate-nginx-dns-startup.py` renders the pinned Trivy
+`python3 tests/monitoring/validate-nginx-dns-startup.py` renders the pinned Trivy
 and Loki charts, checks the namespace allowlist (application namespaces plus `trivy-system`) and unchanged scanner
 budgets, and starts the pinned frontend image with `--network none`. A negative
 control checks that the old config fails on DNS lookup; the revised config must serve
@@ -85,7 +85,7 @@ and Loki match the rendered Loki pod's labels and port.
 Docker needs read access to the pinned private frontend image in GHCR; CI logs in
 with its existing package-read credential. No Kubernetes resources are created.
 
-`python3 gitops/monitoring/tests/validate-alloy-discovery.py` evaluates the shipped
+`python3 tests/monitoring/validate-alloy-discovery.py` evaluates the shipped
 discovery/relabel rules in the real Alloy image with synthetic Kubernetes metadata
 (no cluster access). It checks legacy `app` and standard label routing, standard-name
 precedence, backend multiline isolation, and that WAF logs cannot bypass their own

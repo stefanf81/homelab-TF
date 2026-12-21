@@ -43,7 +43,7 @@ func TestAcceptsMetricsQLExtensionsAndVariables(t *testing.T) {
 
 // The repository's dashboards, so `go test` alone also guards them.
 func TestRepositoryDashboardsParse(t *testing.T) {
-	files, err := filepath.Glob(filepath.Join("..", "..", "*", "dashboards", "*.json"))
+	files, err := filepath.Glob(filepath.Join("..", "..", "..", "gitops", "monitoring", "*", "dashboards", "*.json"))
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no dashboards found: %v", err)
 	}

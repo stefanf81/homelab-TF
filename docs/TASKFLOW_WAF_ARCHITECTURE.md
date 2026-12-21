@@ -95,14 +95,14 @@ Internet → Cloudflare (proxied DNS + edge) → Port Forward → 192.168.50.201
 
 The custom Caddy+Coraza image is built from the repository Dockerfile and pushed
 to GHCR by `.github/workflows/build-taskflow-caddy-coraza.yaml` for changes under
-`gitops/images/taskflow-caddy-coraza/`. Publishing does not deploy: both WAF
+`images/taskflow-caddy-coraza/`. Publishing does not deploy: both WAF
 Deployments pin `tag@digest`. The build, pin and manual-fallback procedures are in
 [`TASKFLOW_WAF_RUNBOOK.md` § Build the WAF image](TASKFLOW_WAF_RUNBOOK.md#build-the-waf-image).
 
 - **Repository**: `ghcr.io/stefanf81/taskflow-caddy-coraza`
 - **Tag**: `2.11.9-coraza2.6.2-r17`
 - **Digest**: `sha256:64045e82ed8c77ebb0590bc297cd889d95e07cb706ffc2045c9d5fa466320073` (pinned in both WAF Deployments; signed and attested by `publish-image.yaml`)
-- **Dockerfile**: `gitops/images/taskflow-caddy-coraza/Dockerfile`
+- **Dockerfile**: `images/taskflow-caddy-coraza/Dockerfile`
 - **Platform**: `linux/amd64` (k3s node architecture)
 - **Modules**: `github.com/corazawaf/coraza-caddy/v2@v2.6.2`, `github.com/mholt/caddy-ratelimit@5625512f24f6f59d6f64fb3aafe5eecff0b286db`
 
@@ -126,7 +126,7 @@ There is no shell in the container: use `kubectl debug` with an ephemeral contai
 
 ### Automated tests
 
-`gitops/images/taskflow-caddy-coraza/tests/` builds a disposable Docker network
+`images/taskflow-caddy-coraza/tests/` builds a disposable Docker network
 that mirrors the production chain — client → Cloudflare edge sim → Cilium Envoy
 sim → Caddy → upstream — and runs the **production Caddyfile** (extracted from
 the WAF ConfigMaps, with only the trusted list and upstream target substituted).
@@ -564,7 +564,7 @@ instead (see `gitops/monitoring/logging/dashboards/SOURCE.md`, "Counter
 semantics"). VictoriaMetrics keeps these series for 14 days and Loki keeps logs
 for 30, so on longer ranges the metric panels cover only the last 14 days.
 
-`gitops/monitoring/tests/validate-alloy-metrics.sh` runs the
+`tests/monitoring/validate-alloy-metrics.sh` runs the
 real Alloy image over fixture logs with known counts and checks every counter
 and the histogram; `validate-configs.sh` and CI run it. Change the pipeline and
 the dashboards together.
@@ -901,8 +901,8 @@ logging failures).
 
 | File | Purpose |
 |------|---------|
-| `gitops/images/taskflow-caddy-coraza/Dockerfile` | Custom Caddy+Coraza+rate-limit image build |
-| `gitops/images/taskflow-caddy-coraza/tests/` | Identity and rate-limit test suite (CI + local) |
+| `images/taskflow-caddy-coraza/Dockerfile` | Custom Caddy+Coraza+rate-limit image build |
+| `images/taskflow-caddy-coraza/tests/` | Identity and rate-limit test suite (CI + local) |
 | `gitops/apps/taskflow/frontend-waf.yaml` | Frontend WAF ConfigMap, Deployment, Service |
 | `gitops/apps/taskflow/backend-waf.yaml` | Backend WAF ConfigMap, Deployment, Service |
 | `gitops/apps/taskflow/httproute.yaml` | HTTPRoute routing through WAF services |

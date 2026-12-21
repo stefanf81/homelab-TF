@@ -17,7 +17,7 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="${REPO_ROOT:-$(cd "$HERE/../../.." && pwd)}"
+REPO_ROOT="${REPO_ROOT:-$(cd "$HERE/../.." && pwd)}"
 RELEASE="${ALLOY_RELEASE:-$REPO_ROOT/gitops/monitoring/logging/alloy-release.yaml}"
 REPOSITORIES="${ALLOY_REPOSITORIES:-$REPO_ROOT/gitops/monitoring/logging/repositories.yaml}"
 resolve_alloy_image() {

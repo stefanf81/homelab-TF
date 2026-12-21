@@ -14,7 +14,7 @@ import time
 import urllib.error
 import urllib.request
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[2]
 RELEASE = ROOT / "gitops/monitoring/logging/alloy-release.yaml"
 IMAGE = os.environ.get("ALLOY_IMAGE")
 

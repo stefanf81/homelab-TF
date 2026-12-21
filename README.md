@@ -23,7 +23,8 @@ You also need access to a **Proxmox VE 9.x** host (8.x is end of life) with an A
 
 - `modules/proxmox` – Provisions the pinned Ubuntu 26.04 VM; cloud-init (`templates/cloud-init.yaml.tftpl`) installs the configured `k3s_version` at boot (no SSH provisioning; the only SSH use is the one-shot kubeconfig fetch in `modules/k3s-kubeconfig`).
 - `modules/k3s-kubeconfig` – SSHs into the node once cloud-init finishes, fetches `/etc/rancher/k3s/k3s.yaml`, and writes a local `kubeconfig.yaml`.
-- `tests/`, `modules/proxmox/tests/` – `tofu test` suites (plan-only, mocked Proxmox provider).
+- `images/` – Sources of the images this repo builds and signs (TaskFlow Caddy+Coraza WAF, `abuseipdb-sync`, the publish canary), each with its own tests; built by `.github/workflows/build-*.yaml`.
+- `tests/` – Repository tests outside the Flux tree: `*.tftest.hcl` (`tofu test`, plan-only, mocked Proxmox provider; also `modules/proxmox/tests/`) and `tests/monitoring/` (dashboard, Alloy, Loki and monitoring-config validators, see its README).
 - `gitops/` – Declarative Flux v2 manifests:
   - `gitops/infrastructure/controllers` – Gateway API CRDs (`v1.6.3`), Cilium v1.20.5, cert-manager, CoreDNS, Proxmox CSI, Kyverno, Falco, Trivy Operator, Reloader, Flux Operator.
   - `gitops/infrastructure/configs` – Cilium LB IP pool (`192.168.50.200-250`) and L2 announcement policy, `GatewayClass`, Let's Encrypt ClusterIssuers, `PriorityClass/taskflow-critical`, Hubble pod-network isolation, and the AbuseIPDB ingress deny policy.
@@ -31,7 +32,6 @@ You also need access to a **Proxmox VE 9.x** host (8.x is end of life) with an A
   - `gitops/apps/taskflow` – Spring Boot 4.1.1 backend, Angular 22 frontend, Caddy+Coraza WAFs, PostgreSQL 19, Redis 8.10, Jaeger.
   - `gitops/apps/kyverno-policies` – CEL `ValidatingPolicy` admission rules (`Deny`, fail-open) and `ImageValidatingPolicy` signature/attestation checks for the TaskFlow images.
   - `gitops/monitoring` – VictoriaMetrics TSDB + Grafana stack + metrics-server + Loki/Alloy + 13 custom/vendored dashboards (Taskflow WAF/Access Logs/Rate Limits/Performance, Blocked Sources, AbuseIPDB, Cilium Agent, Hubble Flows, Falco, Trivy, Kyverno, cert-manager, Logging pipeline).
-  - `gitops/images` – Custom image sources: TaskFlow Caddy+Coraza WAF and `abuseipdb-sync`.
   - `gitops/clusters/taskflow` – Cluster root Kustomizations and `cluster-vars`.
 
 ---

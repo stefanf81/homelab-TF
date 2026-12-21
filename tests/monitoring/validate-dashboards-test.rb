@@ -366,7 +366,7 @@ class DashboardValidationTest < Minitest::Test
   end
 
   def waf_dashboard_files
-    Dir[File.expand_path("../logging/dashboards/taskflow-*.json", __dir__)].sort
+    Dir[File.expand_path("../../gitops/monitoring/logging/dashboards/taskflow-*.json", __dir__)].sort
   end
 
   def test_actual_evidence_panels_are_lazy_and_do_not_rewrite_lines
@@ -394,9 +394,9 @@ class DashboardValidationTest < Minitest::Test
   # Retention in days from the VMSingle and Loki HelmReleases, so the coverage
   # text the WAF dashboards show cannot drift from the settings.
   def retention_days
-    vm = YAML.load_file(File.expand_path("../platform/release.yaml", __dir__))
+    vm = YAML.load_file(File.expand_path("../../gitops/monitoring/platform/release.yaml", __dir__))
              .dig("spec", "values", "vmsingle", "spec", "retentionPeriod").to_s
-    loki = YAML.load_file(File.expand_path("../logging/loki-release.yaml", __dir__))
+    loki = YAML.load_file(File.expand_path("../../gitops/monitoring/logging/loki-release.yaml", __dir__))
                .dig("spec", "values", "loki", "limits_config", "retention_period").to_s
     days = lambda do |value, unit_days|
       match = /\A(\d+)([hdwy]?)\z/.match(value) or flunk "unsupported retention #{value.inspect}"
@@ -430,7 +430,7 @@ class DashboardValidationTest < Minitest::Test
   end
 
   def test_blocked_sources_counts_are_neutral_and_sparse_charts_do_not_bridge_gaps
-    path = File.expand_path("../app/dashboards/blocked-sources.json", __dir__)
+    path = File.expand_path("../../gitops/monitoring/app/dashboards/blocked-sources.json", __dir__)
     dashboard = JSON.parse(File.read(path))
     items = dashboard["panels"].to_h { |p| [p["id"], p] }
     [1, 4].each do |id|
@@ -522,7 +522,7 @@ class DashboardValidationTest < Minitest::Test
   FIXTURE_APPLICATION = "dashboard-fixture-app"
 
   def fixture_dashboard(name)
-    JSON.parse(File.read(File.expand_path("../logging/dashboards/#{name}.json", __dir__)))
+    JSON.parse(File.read(File.expand_path("../../gitops/monitoring/logging/dashboards/#{name}.json", __dir__)))
   end
 
   def fixture_panel_expr(dashboard, id, ref = "A")

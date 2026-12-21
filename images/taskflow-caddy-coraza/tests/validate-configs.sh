@@ -16,8 +16,8 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$HERE/../../../.." && pwd)"
-MON_TESTS="$REPO_ROOT/gitops/monitoring/tests"
+REPO_ROOT="$(cd "$HERE/../../.." && pwd)"
+MON_TESTS="$REPO_ROOT/tests/monitoring"
 WAF_DIR="$REPO_ROOT/gitops/apps/taskflow"
 LOKI_RELEASE="$REPO_ROOT/gitops/monitoring/logging/loki-release.yaml"
 LOKI_REPOSITORIES="$REPO_ROOT/gitops/monitoring/logging/repositories.yaml"

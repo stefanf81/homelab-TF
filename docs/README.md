@@ -24,7 +24,8 @@ Start with the root [`README.md`](../README.md) (provisioning) and
 
 Next to the code: [`gitops/README.md`](../gitops/README.md) (GitOps layout),
 [`gitops/RENOVATE.md`](../gitops/RENOVATE.md), and the `README.md`/`SOURCE.md` files under
-`gitops/monitoring/` (monitoring safety, dashboard provenance, tests).
+`gitops/monitoring/` (monitoring safety, dashboard provenance), and
+[`tests/monitoring/README.md`](../tests/monitoring/README.md) (monitoring tests).
 
 ## Point-in-time reports (`reports/`: dated, not maintained)
 
@@ -52,7 +53,7 @@ image major must match its data directory) and `scripts/check-tool-versions.sh`;
 `scripts/check-tool-versions.sh` (so a `k3s_version` change is checked against kubectl),
 and `.github/workflows/validate-renovate.yaml` runs `renovate-config-validator --strict`).
 `.github/workflows/validate-waf-config.yaml` additionally runs
-`gitops/images/taskflow-caddy-coraza/tests/validate-configs.sh` across the WAF
+`images/taskflow-caddy-coraza/tests/validate-configs.sh` across the WAF
 ConfigMaps, all 13 Grafana dashboards, pinned Helm renders, and disposable
 Alloy/Loki/VictoriaMetrics containers; `.github/workflows/validate-waf-behaviour.yaml`
 runs the WAF test suite against the pinned images. Locally: `make validate-gitops`,

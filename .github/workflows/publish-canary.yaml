@@ -7,7 +7,7 @@ name: Publish canary
 # broken edit to publish-image.yaml or install-trivy would otherwise first
 # show up then, in the middle of a real release.
 #
-# The image (gitops/images/publish-canary) is never deployed. Every run
+# The image (images/publish-canary) is never deployed. Every run
 # publishes a new image; the prune job then deletes canary images older than
 # 14 days (or `keep-days` when run by hand), never the one `latest` names.
 
@@ -19,7 +19,7 @@ on:
       - '.github/workflows/publish-image.yaml'
       - '.github/workflows/publish-canary.yaml'
       - '.github/actions/install-trivy/**'
-      - 'gitops/images/publish-canary/**'
+      - 'images/publish-canary/**'
   workflow_dispatch:
     inputs:
       keep-days:
@@ -51,7 +51,7 @@ jobs:
     uses: ./.github/workflows/publish-image.yaml
     with:
       image: publish-canary
-      context: gitops/images/publish-canary
+      context: images/publish-canary
       # Never published before, so publication is never skipped as
       # "already published", including on a re-run.
       tag: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}

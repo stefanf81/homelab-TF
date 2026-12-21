@@ -23,7 +23,7 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$HERE/../../../.." && pwd)"
+REPO_ROOT="$(cd "$HERE/../../.." && pwd)"
 
 deployment_image() { # waf
   python3 - "$REPO_ROOT/gitops/apps/taskflow/$1-waf.yaml" <<'PY'
