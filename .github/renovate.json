@@ -43,7 +43,7 @@
       "description": "Versions passed as Dockerfile ARGs (e.g. the Coraza plugin compiled into the WAF image) that no built-in manager reads. Mark them with `# renovate: datasource=... depName=...` on the line above the ARG.",
       "customType": "regex",
       "managerFilePatterns": [
-        "/^gitops\\/images\\/[^/]+\\/Dockerfile$/"
+        "/^images\\/[^/]+\\/Dockerfile$/"
       ],
       "matchStrings": [
         "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: versioning=(?<versioning>\\S+))?\\s+ARG [A-Z0-9_]+=(?<currentValue>\\S+)"
@@ -185,11 +185,11 @@
     },
     {
       "description": "abuseipdb-sync: the build workflow requires a new IMAGE_REVISION whenever the image source changes, so bump it in every Renovate update to that source (e.g. golang, Go modules).",
-      "matchFileNames": ["gitops/images/abuseipdb-sync/**"],
+      "matchFileNames": ["images/abuseipdb-sync/**"],
       "bumpVersions": [
         {
           "name": "abuseipdb-sync IMAGE_REVISION",
-          "filePatterns": ["gitops/images/abuseipdb-sync/Dockerfile"],
+          "filePatterns": ["images/abuseipdb-sync/Dockerfile"],
           "matchStrings": ["ARG IMAGE_REVISION=r(?<version>\\d+)"],
           "bumpType": "major"
         }
@@ -197,11 +197,11 @@
     },
     {
       "description": "taskflow-caddy-coraza: the build workflow requires a new IMAGE_REVISION whenever the Dockerfile changes, so bump it in every Renovate update to it (caddy, docker/dockerfile).",
-      "matchFileNames": ["gitops/images/taskflow-caddy-coraza/**"],
+      "matchFileNames": ["images/taskflow-caddy-coraza/**"],
       "bumpVersions": [
         {
           "name": "taskflow-caddy-coraza IMAGE_REVISION",
-          "filePatterns": ["gitops/images/taskflow-caddy-coraza/Dockerfile"],
+          "filePatterns": ["images/taskflow-caddy-coraza/Dockerfile"],
           "matchStrings": ["ARG IMAGE_REVISION=r(?<version>\\d+)"],
           "bumpType": "major"
         }
@@ -237,6 +237,7 @@
       "description": "Group VictoriaMetrics stack components together",
       "matchPackageNames": [
         "victoria-metrics-k8s-stack",
+        "ghcr.io/victoriametrics/helm-charts/victoria-metrics-k8s-stack",
         "victoriametrics/operator",
         "grafana/grafana"
       ],
@@ -255,7 +256,9 @@
       "description": "Group Logging components together",
       "matchPackageNames": [
         "loki",
-        "alloy"
+        "alloy",
+        "ghcr.io/grafana-community/helm-charts/loki",
+        "ghcr.io/grafana/helm-charts/alloy"
       ],
       "groupName": "Logging Stack"
     },
@@ -299,9 +302,9 @@
       "enabled": false
     },
     {
-      "description": "The dashboard query parser (gitops/monitoring/tests/query-parse) must use the deployed Loki's major.minor and Loki's own replace lines, which a plain go.mod bump does not update; validate-configs.sh fails on a minor mismatch. Bump it by hand with each Loki minor upgrade. metricsql follows the VictoriaMetrics release (v1.157.0 pins v0.87.6).",
+      "description": "The dashboard query parser (tests/monitoring/query-parse) must use the deployed Loki's major.minor and Loki's own replace lines, which a plain go.mod bump does not update; validate-configs.sh fails on a minor mismatch. Bump it by hand with each Loki minor upgrade. metricsql follows the VictoriaMetrics release (v1.157.0 pins v0.87.6).",
       "matchManagers": ["gomod"],
-      "matchFileNames": ["gitops/monitoring/tests/query-parse/go.mod"],
+      "matchFileNames": ["tests/monitoring/query-parse/go.mod"],
       "enabled": false
     },
     {
@@ -312,7 +315,7 @@
       "pinDigests": true
     },
     {
-      "description": "k3s tags are v<kubernetes>+k3s<n>. Semver ignores the part after +, so a rebuild (+k3s2) would never be offered: order by Kubernetes version, then by the k3s build number. Release candidates do not match the pattern and are skipped. Never automerge: the PR only changes what a NEW node installs (the cloud-init snippet is in ignore_changes), so it is a reminder. Upgrade the running node first, re-pin the installer commit and checksum in modules/proxmox/main.tf in the same PR, then merge. A minor bump also needs kubectl in mise.toml (scripts/check-tool-versions.sh fails until then). Last rule on purpose, so that its labels and automerge setting win.",
+      "description": "k3s tags are v<kubernetes>+k3s<n>. Semver ignores the part after +, so a rebuild (+k3s2) would never be offered: order by Kubernetes version, then by the k3s build number. Release candidates do not match the pattern and are skipped. Never automerge: the PR only changes what a NEW node installs (the cloud-init snippet is in ignore_changes), so it is a reminder. Upgrade the running node first, re-pin the installer commit and checksum in modules/proxmox/templates/cloud-init.yaml.tftpl in the same PR, then merge. A minor bump also needs kubectl in mise.toml (scripts/check-tool-versions.sh fails until then). Last rule on purpose, so that its labels and automerge setting win.",
       "matchPackageNames": ["k3s-io/k3s"],
       "versioning": "regex:^v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)\\+k3s(?<build>\\d+)$",
       "automerge": false,

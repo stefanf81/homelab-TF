@@ -13,11 +13,5 @@ spec:
   dependsOn:
     - name: infra-controllers
   interval: 30m
-  retryInterval: 5m
   path: ./gitops/infrastructure/controllers/falco
-  prune: true
-  sourceRef:
-    kind: GitRepository
-    name: flux-system
-  wait: true
   timeout: 10m

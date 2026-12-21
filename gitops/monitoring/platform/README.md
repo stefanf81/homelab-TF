@@ -96,7 +96,7 @@ older data should select `job="kubelet"` for kubelet metrics.
 
 ## Validation
 
-`gitops/images/taskflow-caddy-coraza/tests/validate-configs.sh` requires Docker,
+`images/taskflow-caddy-coraza/tests/validate-configs.sh` requires Docker,
 Helm, Ruby, Python 3 and kubectl. It renders the pinned charts without applying
 anything, tests MetricsQL in a disposable TSDB, and runs synthetic audit secrets
 through real Alloy/Loki containers. Assertions cover JSON validity, redaction,

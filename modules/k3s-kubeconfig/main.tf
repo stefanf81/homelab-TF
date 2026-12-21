@@ -7,8 +7,9 @@ locals {
 # k3s itself is installed at boot time via cloud-init in the ../proxmox
 # module. This module's only job is to wait for that install to finish and
 # pull the generated kubeconfig back to the machine running OpenTofu.
-resource "null_resource" "fetch_kubeconfig" {
-  triggers = {
+resource "terraform_data" "fetch_kubeconfig" {
+  # Any change replaces the resource, which re-runs the fetch below.
+  triggers_replace = {
     ip_address      = local.node_ip
     ssh_user        = var.ssh_user
     kubeconfig_path = abspath(var.kubeconfig_path)
@@ -62,12 +63,10 @@ resource "null_resource" "fetch_kubeconfig" {
   }
 }
 
-output "kubeconfig_path" {
-  value       = abspath(var.kubeconfig_path)
-  description = "Absolute path to the downloaded kubeconfig file"
-}
-
-output "node_ip" {
-  value       = local.node_ip
-  description = "The node IP used to fetch the kubeconfig"
+# Built-in replacement for hashicorp/null (no provider to download). The move is a
+# pure rename in state: the plan shows "has moved", 0 to change, and the fetch does
+# not run again.
+moved {
+  from = null_resource.fetch_kubeconfig
+  to   = terraform_data.fetch_kubeconfig
 }

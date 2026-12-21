@@ -38,7 +38,7 @@ match overrides an earlier one.
 A k3s update PR (`k3s_version` in `variables.tf`, with the copies in
 `terraform.tfvars.example` and `README.md`) is a reminder, not a rollout: it only changes
 what a new node installs. Upgrade the running node first, re-pin the installer commit and
-checksum in `modules/proxmox/main.tf` in the same PR, then merge. It is never automerged.
+checksum in `modules/proxmox/templates/cloud-init.yaml.tftpl` in the same PR, then merge. It is never automerged.
 
 CI validates `.github/renovate.json` with `renovate-config-validator --strict`
 (`.github/workflows/validate-renovate.yaml`), using the Renovate version pinned in
@@ -133,7 +133,7 @@ release changelogs (5,000 requests/hour limit).
   # renovate: datasource=<ds> depName=<dep> [versioning=<ver>]
   tag: <tag> # (or `version: <ver>` / `# bundle-version: <ver>`)
   ```
-  Dockerfiles under `gitops/images/` take the same comment on the line above an
+  Dockerfiles under `images/` take the same comment on the line above an
   `ARG NAME=<version>` (used for the Coraza plugin in the WAF image). Renovate
   bumps the image's `IMAGE_REVISION` in the same PR, as the build workflows
   require. Workflows under `.github/workflows/` take it on the line above an

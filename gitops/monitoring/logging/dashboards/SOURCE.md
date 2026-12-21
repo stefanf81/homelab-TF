@@ -32,7 +32,7 @@ The overview panels of `taskflow-waf.json` and `taskflow-rate-limits.json` read 
 - **Coverage:** VictoriaMetrics keeps 14 days (`retentionPeriod` in `gitops/monitoring/platform/release.yaml`) and Loki 30 days (`retention_period` in `loki-release.yaml`), so on a range longer than 14 days the Loki totals can be larger than the metric totals. (The WAF metrics have existed since 2026-10-18, longer than either window.) The overview row headings and the *Scope, coverage, and limits* text state both windows; `validate-dashboards-test.rb` fails if they drift from the two retention settings.
 - **Missing series:** A zero fallback must be derived from request counters, grouped by application when appropriate. Keep the fallback on the Caddy side of the upstream-429 subtraction: upstream 429s can exist before the first Caddy rejection. Metric panels are gated by a successful Alloy scrape at the evaluation time, so scrape failures are gaps rather than healthy zeros. This does not detect a stalled log source; check pipeline health too. Empty rule panels report no matching detections, not proof of healthy ingestion.
 - **Redaction and line size:** Alloy redacts Authorization/Proxy-Authorization/Cookie/Set-Cookie values, query values named like token/password/secret/code/state/session/api_key/jwt, and Coraza matched data of cookie, Authorization, body and credential-named-argument variables on every `job="coraza-waf"` line, and drops the per-message `[uri "…"]` copies from audit records (a 19 KB URI made a 540 KB record, over Loki's 256 KB `max_line_size`). Other headers, parameters and matched data are stored as sent. `tests/validate-alloy-metrics.sh` checks this; see `docs/TASKFLOW_WAF_ARCHITECTURE.md`.
-- **Regression tests:** `python3 gitops/monitoring/tests/validate-waf-dashboard-metrics.py` runs the actual dashboard expressions against a disposable VictoriaMetrics container (Docker required, no cluster writes). Alternatively set `VM_BINARY` to a local VictoriaMetrics executable: the test starts its own loopback-only process with temporary storage, never an external TSDB. Use the deployed VMSingle version (VictoriaMetrics v1.158.0); the default `VM_IMAGE` is the image the pinned stack chart renders. Fixtures cover first bursts, resets, window boundaries, upstream-only 429s, quiet applications, scrape failures, actual missing counter samples, and new-pod restarts across kube-state-metrics replacements; the same gap fixtures cover the Falco rule-match pies and bars and the Logging pipeline discard tile and chart. Gap and restart checks exercise both instant and range queries. The config-validation CI runs it alongside the Loki tests. `tests/validate-dashboards-test.rb` pushes access records whose headers carry `/waf-healthz` and `transaction` and asserts the log panels still count them and the audit series does not.
+- **Regression tests:** `python3 tests/monitoring/validate-waf-dashboard-metrics.py` runs the actual dashboard expressions against a disposable VictoriaMetrics container (Docker required, no cluster writes). Alternatively set `VM_BINARY` to a local VictoriaMetrics executable: the test starts its own loopback-only process with temporary storage, never an external TSDB. Use the deployed VMSingle version (VictoriaMetrics v1.158.0); the default `VM_IMAGE` is the image the pinned stack chart renders. Fixtures cover first bursts, resets, window boundaries, upstream-only 429s, quiet applications, scrape failures, actual missing counter samples, and new-pod restarts across kube-state-metrics replacements; the same gap fixtures cover the Falco rule-match pies and bars and the Logging pipeline discard tile and chart. Gap and restart checks exercise both instant and range queries. The config-validation CI runs it alongside the Loki tests. `tests/validate-dashboards-test.rb` pushes access records whose headers carry `/waf-healthz` and `transaction` and asserts the log panels still count them and the audit series does not.
 
 ## Conventions shared by all dashboards
 
@@ -47,9 +47,9 @@ Updating a dashboard:
 
 1. Edit the JSON file (keep the `uid` and the datasource template variables).
 2. Run the dashboard validation:
-   `LOKI_URL=... ruby gitops/monitoring/tests/validate-dashboards.rb gitops/monitoring/logging/dashboards/*.json gitops/monitoring/app/dashboards/*.json`
-   or the full suite `gitops/images/taskflow-caddy-coraza/tests/validate-configs.sh`
-   (requires docker, go, helm, ruby, python3 and kubectl). Without Docker, `go run .` in `gitops/monitoring/tests/query-parse` parses every query with the deployed LogQL and MetricsQL parsers (see `tests/README.md`). The suite also renders both
+   `LOKI_URL=... ruby tests/monitoring/validate-dashboards.rb gitops/monitoring/logging/dashboards/*.json gitops/monitoring/app/dashboards/*.json`
+   or the full suite `images/taskflow-caddy-coraza/tests/validate-configs.sh`
+   (requires docker, go, helm, ruby, python3 and kubectl). Without Docker, `go run .` in `tests/monitoring/query-parse` parses every query with the deployed LogQL and MetricsQL parsers (see `tests/README.md`). The suite also renders both
    Kustomizations with `kubectl kustomize` and fails if a JSON file is not
    provisioned by their `configMapGenerator`s, drifts from its rendered
    ConfigMap, lacks the `grafana_dashboard` label, or has no valid relative
@@ -57,7 +57,7 @@ Updating a dashboard:
    editing a `kustomization.yaml`.
 3. Commit; Flux applies the updated ConfigMap and the sidecar reloads Grafana.
 4. After Flux has reconciled, check the live cluster:
-   `python3 gitops/monitoring/tests/verify-dashboards-live.py --grafana --ranges all`
+   `python3 tests/monitoring/verify-dashboards-live.py --grafana --ranges all`
    (needs kubectl; opens temporary port-forwards). It runs every dashboard
    query against VMSingle and Loki with the default variables (ERROR fails,
    EMPTY is reported as "No data right now"), checks the label sources and

@@ -2,6 +2,7 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - cluster-vars.yaml
+  - ready-expressions.yaml
   - flux-operator.yaml
   - infra-controllers.yaml
   - falco.yaml
@@ -19,3 +20,41 @@ resources:
   - renovate.yaml
   - renovate-job.yaml
   - reloader.yaml
+
+# Settings every Flux Kustomization here shares, so each file states only what is
+# its own (path, interval, timeout, dependsOn, decryption, postBuild). The patch
+# overrides: a Kustomization that needs another value must be excluded from the
+# target. decryption and postBuild stay in the files: not every path may have them
+# (Grafana dashboards hold literal ${...}), and scripts/flux-postbuild.rb reads them.
+patches:
+  - target:
+      group: kustomize.toolkit.fluxcd.io
+      kind: Kustomization
+    patch: |
+      apiVersion: kustomize.toolkit.fluxcd.io/v1
+      kind: Kustomization
+      metadata:
+        name: shared-settings
+      spec:
+        sourceRef:
+          kind: GitRepository
+          name: flux-system
+        prune: true
+        wait: true
+        retryInterval: 5m
+
+# `readyExpr: applied-once` -> the CEL in ready-expressions.yaml. Kustomize fails a
+# target without such an entry, so the targets are named: add a Kustomization here
+# when it starts using the name (scripts/validate-gitops.sh fails if one is left).
+replacements:
+  - source:
+      kind: ConfigMap
+      name: flux-ready-expressions
+      fieldPath: data.applied-once
+    targets:
+      - select:
+          group: kustomize.toolkit.fluxcd.io
+          kind: Kustomization
+          name: ^(monitoring|monitoring-logging|policy-reporter|hubble-ui|reloader)$
+        fieldPaths:
+          - spec.dependsOn.[readyExpr=applied-once].readyExpr

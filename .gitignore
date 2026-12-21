@@ -27,6 +27,9 @@ override.tf.json
 
 # Include dependency lockfile (crucial for reproducible provider versions)
 !.terraform.lock.hcl
+# ...except the one `make test` creates for the module-level suite (modules/proxmox):
+# child modules have no lock file of their own; the root lock pins the provider.
+modules/*/.terraform.lock.hcl
 
 # Terraform CLI configuration
 .terraform.rc

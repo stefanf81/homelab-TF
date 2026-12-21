@@ -8,18 +8,10 @@ spec:
     - name: infra-controllers
     # The HTTPRoute only needs taskflow-gateway to exist: applied once, not healthy.
     - name: taskflow-app
-      readyExpr: >-
-        has(dep.status) && has(dep.status.inventory) &&
-        has(dep.status.inventory.entries) && size(dep.status.inventory.entries) > 0
+      readyExpr: applied-once
   interval: 10m
-  retryInterval: 5m
   timeout: 5m
-  sourceRef:
-    kind: GitRepository
-    name: flux-system
   path: ./gitops/platform/hubble-ui
-  prune: true
-  wait: true
   decryption:
     provider: sops
     secretRef:

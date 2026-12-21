@@ -24,7 +24,8 @@ Start with the root [`README.md`](../README.md) (provisioning) and
 
 Next to the code: [`gitops/README.md`](../gitops/README.md) (GitOps layout),
 [`gitops/RENOVATE.md`](../gitops/RENOVATE.md), and the `README.md`/`SOURCE.md` files under
-`gitops/monitoring/` (monitoring safety, dashboard provenance, tests).
+`gitops/monitoring/` (monitoring safety, dashboard provenance), and
+[`tests/monitoring/README.md`](../tests/monitoring/README.md) (monitoring tests).
 
 ## Point-in-time reports (`reports/`: dated, not maintained)
 
@@ -37,6 +38,7 @@ Their open/done statements are frozen at their date: current status is in
 | `reports/CLUSTER_AUDIT_2026-10.md` | October 2026 platform audit against five community homelab repos |
 | `reports/REMEDIATION_PLAN_2026-10.md` | Issue-by-issue options, configuration, verification and rollback for the audit (the REL/SEC/PERF IDs) |
 | `reports/PERF_DEEP_DIVE_2026-10.md` | Measurements and design behind PERF-02/03/04 |
+| `reports/STRUCTURE_REVIEW_2026-12.md` | Repository layout and OpenTofu conventions vs. the Flux reference layouts and home-ops repos; what was changed, what is recommended |
 | `reports/CILIUM_REVIEW_2026-10.md` | Cilium settings vs. the Cilium 1.20 tuning guide and home-operations repos |
 | `reports/NETWORK_REVIEW_2026-10.md` | Edge-to-pod network settings (timeouts per hop, CoreDNS, node sysctls) |
 
@@ -47,12 +49,13 @@ it (CI: `.github/workflows/validate-gitops.yaml`, which also runs
 `scripts/bootstrap-foundation.sh --dry-run`, `ruby scripts/check-observability-config.rb`,
 `ruby scripts/check-sops-secrets.rb`, `ruby scripts/check-postgres-major.rb` (the PostgreSQL
 image major must match its data directory) and `scripts/check-tool-versions.sh`;
-`.github/workflows/validate-opentofu.yaml` runs `tofu fmt`, `tofu validate`, `tflint` and
+`.github/workflows/validate-opentofu.yaml` runs `tofu fmt`, `tofu validate`, `tofu test`, `tflint` and
 `scripts/check-tool-versions.sh` (so a `k3s_version` change is checked against kubectl),
 and `.github/workflows/validate-renovate.yaml` runs `renovate-config-validator --strict`).
 `.github/workflows/validate-waf-config.yaml` additionally runs
-`gitops/images/taskflow-caddy-coraza/tests/validate-configs.sh` across the WAF
+`images/taskflow-caddy-coraza/tests/validate-configs.sh` across the WAF
 ConfigMaps, all 13 Grafana dashboards, pinned Helm renders, and disposable
 Alloy/Loki/VictoriaMetrics containers; `.github/workflows/validate-waf-behaviour.yaml`
-runs the WAF test suite against the pinned images. Locally: `make validate-gitops`,
-`make lint`.
+runs the WAF test suite against the pinned images. Locally: `make check` runs every
+check above that needs no Docker or credentials (`make check-full` adds the rest), and
+`make hooks` installs pre-commit checks on staged files (`.lefthook.yml`).

@@ -1,5 +1,5 @@
 # Recipes are POSIX sh only; the default shell keeps this portable (no zsh required).
-.PHONY: init plan apply destroy provision kubeconfig bootstrap-foundation all cache cache-clean ensure-cache fmt validate lint validate-gitops
+.PHONY: init plan apply destroy provision kubeconfig bootstrap-foundation all cache cache-clean ensure-cache fmt validate test lint validate-gitops check check-full hooks
 
 ROOT := .
 
@@ -33,6 +33,13 @@ fmt:
 validate: ensure-cache
 	tofu -chdir=$(ROOT) validate
 
+# Plan-only tests against a mocked Proxmox provider: root input validation and the
+# rendered cloud-init snippet (tests/, modules/proxmox/tests/). No credentials needed.
+test: ensure-cache
+	tofu -chdir=$(ROOT) test
+	tofu -chdir=modules/proxmox init -backend=false -input=false
+	tofu -chdir=modules/proxmox test
+
 # Static analysis of the OpenTofu code (config in .tflint.hcl; needs tflint installed).
 lint:
 	tflint --recursive --format compact
@@ -40,6 +47,19 @@ lint:
 # Render and schema-validate every path Flux reconciles (needs kustomize or kubectl, and kubeconform).
 validate-gitops:
 	scripts/validate-gitops.sh
+
+# Every CI check that needs no Docker or credentials, with CI's commands
+# (scripts/check.sh; SKIP=step,step to leave some out, `scripts/check.sh --list`).
+check:
+	scripts/check.sh
+
+# check plus the Docker-backed WAF/monitoring suites, zizmor and the Renovate validator.
+check-full:
+	scripts/check.sh --full
+
+# Install the git hooks from .lefthook.yml (once per clone; lefthook comes from mise).
+hooks:
+	lefthook install
 
 # Non-mutating OpenTofu preview. Use `make provision` or `make apply` to change infrastructure.
 plan: ensure-cache

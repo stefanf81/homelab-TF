@@ -1,0 +1,194 @@
+#!/usr/bin/env ruby
+# The dashboard docs (SOURCE.md, panel descriptions and text panels) name the
+# upstream versions whose metric names and labels the dashboards were checked
+# against, e.g. "checked against Kyverno v1.20.0". This fails when such a
+# mention no longer matches the major.minor version the repository deploys, so
+# a minor upgrade cannot leave the dashboards described against an older release.
+#
+# Patch drift (mention 1.20.0, deployed 1.20.3) is reported but allowed: Renovate
+# automerges patch updates, while minor and major updates stay manual and are the
+# ones that remove or rename metrics (Kyverno 1.20 dropped kyverno_policy_results).
+#
+# Deployed versions are resolved from the Git pins (chart_source.rb): chart
+# `appVersion` from the HelmRepository index, or from the OCI chart's config blob at
+# the pinned digest (OCIRepository, also through a HelmRelease's chartRef).
+# Needs network access to those registries; no Kubernetes access.
+require "date"
+require "digest"
+require "json"
+require "net/http"
+require "uri"
+require "yaml"
+require_relative "validate-loki-version"
+require_relative "chart_source"
+require_relative "oci_chart"
+
+module DashboardVersionValidation
+  NUMBER = /v?(?<version>\d+\.\d+(?:\.\d+)?)(?![\d.]*\d)/
+  CHART = /(?:\s*\(|,\s*)(?:the app version of )?(?:stack )?chart v?(?<chart>\d+\.\d+\.\d+)/
+
+  # label: how the docs name the component. source: the Git pin.
+  COMPONENTS = [
+    { name: "Cilium", labels: ["Cilium"],
+      source: { kind: "oci", path: "gitops/infrastructure/controllers/cilium/repository.yaml" } },
+    { name: "Kyverno", labels: ["Kyverno"],
+      source: { kind: "oci", path: "gitops/infrastructure/controllers/kyverno/repository.yaml" } },
+    { name: "cert-manager", labels: ["cert-manager"],
+      source: { kind: "oci", path: "gitops/infrastructure/controllers/cert-manager/repository.yaml" } },
+    { name: "Falco", labels: ["Falco"],
+      source: { kind: "oci", path: "gitops/infrastructure/controllers/falco/repository.yaml" } },
+    { name: "Trivy Operator", labels: ["Trivy Operator"],
+      source: { kind: "helm", release: "gitops/infrastructure/controllers/trivy-operator/release.yaml",
+                repositories: "gitops/infrastructure/controllers/trivy-operator/repository.yaml" } },
+    { name: "Loki", labels: ["Loki"],
+      source: { kind: "helm", release: "gitops/monitoring/logging/loki-release.yaml",
+                repositories: "gitops/monitoring/logging/repositories.yaml" } },
+    { name: "Alloy", labels: ["Alloy"],
+      source: { kind: "helm", release: "gitops/monitoring/logging/alloy-release.yaml",
+                repositories: "gitops/monitoring/logging/repositories.yaml" } },
+    { name: "VictoriaMetrics", labels: ["VictoriaMetrics", "VMSingle"],
+      source: { kind: "helm", release: "gitops/monitoring/platform/release.yaml",
+                repositories: "gitops/monitoring/platform/repository.yaml" } }
+  ].freeze
+
+  DOCUMENTS = [
+    "gitops/monitoring/*/dashboards/SOURCE.md",
+    "gitops/monitoring/*/dashboards/*.json",
+    "tests/monitoring/README.md"
+  ].freeze
+
+  Mention = Struct.new(:component, :path, :line, :text, :version, :chart, keyword_init: true)
+
+  # Not part of a longer name; a JSON "\n" escape counts as a line start.
+  START = /(?:(?<=\\n)|(?<![\w-]))/
+
+  # Compiled once per label: building them per scanned line was ~2/3 of the run
+  # (27k lines x labels x 2 patterns).
+  PATTERNS = Hash.new do |cache, label|
+    cache[label] = /#{START}#{Regexp.escape(label)}(?:\s+image)?\s+#{NUMBER}(?:#{CHART})?/
+  end
+  CHART_ONLY_PATTERNS = Hash.new do |cache, label|
+    cache[label] = /#{START}#{Regexp.escape(label)}\s+(?:stack\s+)?chart\s+v?(?<chart>\d+\.\d+\.\d+)/
+  end
+
+  def self.pattern(label)
+    PATTERNS[label]
+  end
+
+  def self.chart_only_pattern(label)
+    CHART_ONLY_PATTERNS[label]
+  end
+
+  # Version mentions per component, with file and line for the report.
+  def self.mentions(root, components = COMPONENTS, documents = DOCUMENTS)
+    paths = documents.flat_map { |glob| Dir.glob(File.join(root, glob)) }.sort.uniq
+    paths.flat_map do |path|
+      File.readlines(path, chomp: true, encoding: "UTF-8").each_with_index.flat_map do |line, index|
+        components.flat_map do |component|
+          component[:labels].flat_map do |label|
+            found = line.to_enum(:scan, pattern(label)).map { Regexp.last_match }.map do |match|
+              Mention.new(component: component[:name], path: path.delete_prefix("#{root}/"), line: index + 1,
+                          text: match[0], version: match[:version], chart: match[:chart])
+            end
+            found + line.to_enum(:scan, chart_only_pattern(label)).map { Regexp.last_match }.map do |match|
+              Mention.new(component: component[:name], path: path.delete_prefix("#{root}/"), line: index + 1,
+                          text: match[0], version: nil, chart: match[:chart])
+            end
+          end
+        end
+      end
+    end.uniq { |mention| [mention.component, mention.path, mention.line, mention.text] }
+  end
+
+  def self.minor(version)
+    version.delete_prefix("v").split(".").first(2).join(".")
+  end
+
+  # [failures, notes] for mentions against { name => { app:, chart: } }.
+  def self.compare(mentions, deployed)
+    failures = []
+    notes = []
+    mentions.each do |mention|
+      pin = deployed.fetch(mention.component)
+      where = "#{mention.path}:#{mention.line}: #{mention.text.inspect}"
+      current = "#{mention.component} #{pin[:app]} (chart #{pin[:chart]})"
+      { version: :app, chart: :chart }.each do |field, key|
+        named = mention[field]
+        next unless named
+        actual = pin.fetch(key)
+        if minor(named) != minor(actual)
+          failures << "#{where} names #{field == :chart ? 'chart ' : ''}#{named}, but the repository deploys " \
+                      "#{current}; re-check the dashboard against #{minor(actual)} and update the mention"
+        elsif named.count(".") == 2 && named.delete_prefix("v") != actual.delete_prefix("v")
+          notes << "#{where} names #{field == :chart ? 'chart ' : ''}#{named}; deployed #{current} (patch drift, allowed)"
+        end
+      end
+    end
+    [failures, notes]
+  end
+
+  # --- Deployed versions ------------------------------------------------------
+
+  def self.documents(path)
+    YAML.load_stream(File.read(path)).compact
+  end
+
+  def self.deployed(root, component)
+    source = component[:source]
+    case source[:kind]
+    when "oci" then oci_pin(File.join(root, source[:path]))
+    when "helm" then helm_pin(File.join(root, source[:release]), File.join(root, source[:repositories]))
+    else raise "unknown source kind #{source[:kind].inspect} for #{component[:name]}"
+    end
+  end
+
+  # A HelmRelease's chart from its HelmRepository (index) or OCIRepository (chartRef).
+  def self.helm_pin(release_path, repositories_path)
+    pin = ChartSource.pin(ChartSource.release(release_path), repositories_path)
+    return oci_spec_pin(pin.url, pin.version, pin.digest, repositories_path) if pin.kind == :oci
+
+    index = YAML.safe_load(LokiVersionValidation.get(URI.join("#{pin.url.delete_suffix('/')}/", "index.yaml").to_s),
+                           permitted_classes: [Date, Time])
+    { chart: pin.version.delete_prefix("v"), app: LokiVersionValidation.app_version(index, pin.chart, pin.version) }
+  end
+
+  def self.oci_pin(path)
+    repositories = documents(path).select { |document| document["kind"] == "OCIRepository" }
+    raise "expected one OCIRepository in #{path}" unless repositories.length == 1
+    spec = repositories.first.fetch("spec")
+    tag = spec.dig("ref", "tag") or raise "#{path}: OCIRepository has no ref.tag"
+    oci_spec_pin(spec.fetch("url"), tag, spec.dig("ref", "digest"), path)
+  end
+
+  # The OCI registry client lives in oci_chart.rb. These delegators keep this
+  # module's interface (callers and tests stub oci_chart_metadata).
+  def self.oci_spec_pin(url, tag, digest, path)
+    OciChart.pin(url, tag, digest, path, fetch: method(:oci_chart_metadata))
+  end
+
+  def self.oci_chart_metadata(url, reference, digest)
+    OciChart.metadata(url, reference, digest)
+  end
+
+  def self.run(root, components = COMPONENTS, documents = DOCUMENTS)
+    found = mentions(root, components, documents)
+    deployed = components.to_h { |component| [component[:name], deployed(root, component)] }
+    failures, notes = compare(found, deployed)
+    notes.each { |note| puts "  note: #{note}" }
+    raise failures.join("\n") unless failures.empty?
+
+    counts = found.group_by(&:component).transform_values(&:length)
+    summary = components.map { |component| "#{component[:name]} #{deployed[component[:name]][:app]} (#{counts.fetch(component[:name], 0)})" }
+    puts "  OK #{found.length} version mentions match the deployed minor versions: #{summary.join(', ')}"
+  end
+end
+
+if $PROGRAM_NAME == __FILE__
+  begin
+    root = ARGV.first || File.expand_path("../..", __dir__)
+    DashboardVersionValidation.run(root)
+  rescue StandardError => error
+    warn error.message
+    exit 1
+  end
+end

@@ -35,7 +35,7 @@ Bring-up order: `README.md` (provisioning) → `gitops/FLUX_BOOTSTRAP.md` (clust
 - **Network**: `vmbr0` bridge, static IP via cloud-init
 - **Tags**: `kubernetes`, `k3s`
 
-### 2.3 Cloud-Init Hardening (`modules/proxmox/main.tf`)
+### 2.3 Cloud-Init Hardening (`modules/proxmox/templates/cloud-init.yaml.tftpl`)
 | Category | Configuration |
 |----------|--------------|
 | Kernel params | `net.ipv4.ip_forward=1`, `fs.inotify.max_user_instances=8192`, `fs.inotify.max_user_watches=524288`, `fs.file-max=2097152`, `fs.aio-max-nr=1048576`, `vm.swappiness=1` (swap also turned off), `net.ipv4.tcp_mtu_probing=1`, `kernel.core_pattern=\|/bin/false` (Ubuntu sets `vm.max_map_count=1048576`; kubelet sets `kernel.panic=10`, `kernel.panic_on_oops=1`) |
@@ -155,6 +155,13 @@ taskflow-app ──(applied)──────▶ monitoring (VictoriaMetrics + 
 > automation rolls the app often) from freezing monitoring, logging, Hubble UI,
 > Policy Reporter and Reloader, which are what you need to debug it. On a fresh
 > cluster the ordering is unchanged: nothing has an inventory until it has applied.
+>
+> **Where the shared settings live.** The files in `gitops/clusters/taskflow/` hold only
+> what differs per Kustomization. `sourceRef`, `prune: true`, `wait: true` and
+> `retryInterval: 5m` come from one patch in that directory's `kustomization.yaml`. An
+> *(applied)* dependency is written `readyExpr: applied-once`; a `replacements` rule
+> fills in the CEL from `ready-expressions.yaml` and names the Kustomizations that use
+> it (`scripts/validate-gitops.sh` fails if one is missing).
 
 ### 4.2 Flux Kustomizations
 | Name | Path | Interval | Prune | Wait | Timeout | Depends On |
@@ -397,8 +404,11 @@ Loki **30d**; app scrapes run every 30–60s. Node sizing: `docs/PERFORMANCE.md`
 ```
 homelab-TF/
 ├── main.tf                          # Root: proxmox + k3s-kubeconfig modules
-├── providers.tf                     # bpg/proxmox v0.122.0, >= 1.8.0
+├── versions.tf                      # OpenTofu >= 1.12, bpg/proxmox pin
+├── providers.tf                     # Proxmox provider config (API token, SSH agent)
 ├── variables.tf                     # All input vars (VM specs, SSH key, k3s token)
+├── outputs.tf                       # node_ip, vm_id, kubeconfig_path
+├── tests/                           # tofu test: root input validation (mocked provider)
 ├── terraform.tfvars.example         # Template for the (ignored) terraform.tfvars
 ├── Makefile                         # OpenTofu workflow with plugin cache, validate/lint, bootstrap-foundation
 ├── mise.toml                        # Pinned CLI toolchain (OpenTofu, kubectl, Flux, SOPS, ...)
@@ -410,14 +420,18 @@ homelab-TF/
 │
 ├── modules/
 │   ├── proxmox/                     # VM provisioning + cloud-init
-│   │   ├── main.tf                  # Download image, create user_data snippet, provision VM
-│   │   ├── providers.tf             # Proxmox provider config
-│   │   └── variables.tf             # Module inputs (VM specs, network, k3s token)
+│   │   ├── main.tf                  # Download image, upload the user_data snippet, provision VM
+│   │   ├── templates/cloud-init.yaml.tftpl  # The cloud-init snippet (sysctls, kubelet drop-ins, audit policy, k3s config + install)
+│   │   ├── tests/                   # tofu test: rendered snippet (mocked provider)
+│   │   ├── versions.tf              # Required bpg/proxmox provider
+│   │   ├── variables.tf             # Module inputs (VM specs, network, k3s token)
+│   │   └── outputs.tf               # Node IP, VM id, rebuild id
 │   │
 │   └── k3s-kubeconfig/              # Wait + fetch kubeconfig over SSH
-│       ├── main.tf                  # null_resource with local-exec provisioner
-│       ├── providers.tf             # Null provider
-│       └── variables.tf             # IP, VM rebuild id, SSH user, output path
+│       ├── main.tf                  # terraform_data with local-exec provisioner (+ moved block from null_resource)
+│       ├── versions.tf              # No providers (built-in terraform_data)
+│       ├── variables.tf             # IP, VM rebuild id, SSH user, output path
+│       └── outputs.tf               # kubeconfig path, node IP
 │
 ├── gitops/
 │   ├── README.md                    # GitOps directory overview
@@ -513,7 +527,7 @@ homelab-TF/
 │       ├── platform/                # Operator + CRDs + storage + Grafana secret
 │       │   ├── README.md            # Deployment-safety notes (vmalert, vmagent queue, Recreate strategies)
 │       │   ├── namespace.yaml       # monitoring namespace
-│       │   ├── repository.yaml      # victoriametrics HelmRepository
+│       │   ├── repository.yaml      # victoria-metrics-k8s-stack OCIRepository
 │       │   ├── grafana-secrets.yaml # SOPS-encrypted Grafana admin & GitHub OAuth (age-encrypted)
 │       │   ├── release.yaml         # victoria-metrics-k8s-stack HelmRelease (tuned; sidecar folder provisioning)
 │       │   ├── network-policies.yaml # monitoring ingress default-deny + Loki cross-namespace allow
@@ -535,7 +549,7 @@ homelab-TF/
 │       │   ├── loki-datasource.yaml # Loki datasource auto-provisioned in Grafana
 │       │   ├── dashboards/          # Falco, Trivy, WAF, access-log, rate-limit, Logging pipeline dashboards
 │       │   │                        # (standalone JSON + configMapGenerator + SOURCE.md)
-│       │   ├── repositories.yaml    # HelmRepository definitions
+│       │   ├── repositories.yaml    # loki and alloy OCIRepositories
 │       │   ├── vmservicescrapes.yaml # Loki + Alloy metrics scrapes
 │       │   └── kustomization.yaml
 │       └── tests/                   # Offline dashboard/Alloy/Loki validators (not reconciled by Flux)

@@ -7,13 +7,7 @@ spec:
   dependsOn:
     - name: infra-controllers
   interval: 30m
-  retryInterval: 5m
   path: ./gitops/infrastructure/configs
-  prune: true
-  sourceRef:
-    kind: GitRepository
-    name: flux-system
-  wait: true
   timeout: 10m
   # Substitutes LB_POOL_START, LB_POOL_STOP from cluster-vars.yaml.
   postBuild:

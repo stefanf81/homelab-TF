@@ -5,12 +5,12 @@ on:
     branches:
       - main
     paths:
-      - 'gitops/images/taskflow-caddy-coraza/**'
+      - 'images/taskflow-caddy-coraza/**'
   pull_request:
     branches:
       - main
     paths:
-      - 'gitops/images/taskflow-caddy-coraza/**'
+      - 'images/taskflow-caddy-coraza/**'
       - '.github/workflows/build-taskflow-caddy-coraza.yaml'
       - '.github/actions/install-trivy/**'
       - '.github/workflows/publish-image.yaml'
@@ -61,7 +61,7 @@ jobs:
       - name: Lint Dockerfile (hadolint)
         uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
         with:
-          dockerfile: gitops/images/taskflow-caddy-coraza/Dockerfile
+          dockerfile: images/taskflow-caddy-coraza/Dockerfile
 
       # A changed build recipe must ship under a new revision tag; otherwise the
       # "revision tag already published" check below would silently keep the old
@@ -73,7 +73,7 @@ jobs:
           BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
-          DOCKERFILE=gitops/images/taskflow-caddy-coraza/Dockerfile
+          DOCKERFILE=images/taskflow-caddy-coraza/Dockerfile
           base=""
           if [ "${EVENT_NAME:-}" = "pull_request" ] && [ -n "${PR_BASE:-}" ] && git rev-parse --verify --quiet "$PR_BASE" >/dev/null; then
             base="$PR_BASE"
@@ -86,11 +86,15 @@ jobs:
             echo "no base commit; skipping revision guard"
             exit 0
           fi
-          if ! git diff --name-only "$base" HEAD -- "$DOCKERFILE" | grep -q .; then
+          # Compare by content, so a move of the file is not a recipe change: before
+          # 2026-12 it lived under gitops/images/.
+          old_file="$DOCKERFILE"
+          git cat-file -e "$base:$old_file" 2>/dev/null || old_file="gitops/$DOCKERFILE"
+          if [ "$(git rev-parse "$base:$old_file")" = "$(git rev-parse "HEAD:$DOCKERFILE")" ]; then
             echo "Dockerfile unchanged since $base; no revision bump required"
             exit 0
           fi
-          old=$(git show "$base:$DOCKERFILE" | grep '^ARG IMAGE_REVISION=' | cut -d= -f2 | tr -d ' "')
+          old=$(git show "$base:$old_file" | grep '^ARG IMAGE_REVISION=' | cut -d= -f2 | tr -d ' "')
           new=$(grep '^ARG IMAGE_REVISION=' "$DOCKERFILE" | cut -d= -f2 | tr -d ' "')
           if [ "$old" = "$new" ]; then
             echo "::error::Dockerfile changed but IMAGE_REVISION is still '$new'; bump it so the image is republished"
@@ -105,12 +109,12 @@ jobs:
 
           # The Caddy version is the builder image's tag. The pattern also requires
           # the digest pin: without it nothing is extracted and the check below fails.
-          CADDY_VER=$(sed -n 's/^FROM caddy:\([0-9][0-9.]*\)-builder-alpine@sha256:[0-9a-f]\{64\} AS builder$/\1/p' gitops/images/taskflow-caddy-coraza/Dockerfile)
-          CORAZA_VER=$(grep '^ARG CORAZA_CADDY_VERSION=' gitops/images/taskflow-caddy-coraza/Dockerfile | cut -d= -f2 | tr -d ' "' | sed 's/^v//')
-          REV=$(grep '^ARG IMAGE_REVISION=' gitops/images/taskflow-caddy-coraza/Dockerfile | cut -d= -f2 | tr -d ' "')
+          CADDY_VER=$(sed -n 's/^FROM caddy:\([0-9][0-9.]*\)-builder-alpine@sha256:[0-9a-f]\{64\} AS builder$/\1/p' images/taskflow-caddy-coraza/Dockerfile)
+          CORAZA_VER=$(grep '^ARG CORAZA_CADDY_VERSION=' images/taskflow-caddy-coraza/Dockerfile | cut -d= -f2 | tr -d ' "' | sed 's/^v//')
+          REV=$(grep '^ARG IMAGE_REVISION=' images/taskflow-caddy-coraza/Dockerfile | cut -d= -f2 | tr -d ' "')
 
           [[ "$CADDY_VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Cannot read the Caddy version from a digest-pinned 'FROM caddy:<version>-builder-alpine@sha256:... AS builder' line: '$CADDY_VER'" >&2; exit 1; }
-          head -n 1 gitops/images/taskflow-caddy-coraza/Dockerfile | grep -Eq '^# syntax=docker/dockerfile:[0-9.]+@sha256:[0-9a-f]{64}$' \
+          grep -Eq '^# syntax=docker/dockerfile:[0-9.]+@sha256:[0-9a-f]{64}$' <<< "$(head -n 1 images/taskflow-caddy-coraza/Dockerfile)" \
             || { echo "The '# syntax=' line must pin docker/dockerfile by tag and digest" >&2; exit 1; }
           [[ "$CORAZA_VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid Coraza version: $CORAZA_VER" >&2; exit 1; }
           [[ "$REV" =~ ^r[0-9]+$ ]] || { echo "Invalid image revision: $REV" >&2; exit 1; }
@@ -150,8 +154,8 @@ jobs:
       - name: Build image for tests (no push)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          context: gitops/images/taskflow-caddy-coraza
-          file: gitops/images/taskflow-caddy-coraza/Dockerfile
+          context: images/taskflow-caddy-coraza
+          file: images/taskflow-caddy-coraza/Dockerfile
           platforms: linux/amd64
           load: true
           push: false
@@ -168,7 +172,7 @@ jobs:
       - name: Run identity and rate-limit tests
         env:
           TEST_IMAGE: taskflow-caddy-coraza:test
-        run: gitops/images/taskflow-caddy-coraza/tests/run-tests.sh
+        run: images/taskflow-caddy-coraza/tests/run-tests.sh
 
       # Hard gate on the image this run would publish: HIGH/CRITICAL findings
       # with a released fix fail the build (OS packages and the Go modules compiled into Caddy).
@@ -219,6 +223,6 @@ jobs:
     uses: ./.github/workflows/publish-image.yaml
     with:
       image: taskflow-caddy-coraza
-      context: gitops/images/taskflow-caddy-coraza
+      context: images/taskflow-caddy-coraza
       tag: ${{ needs.test.outputs.image_tag }}
       extra-tags: ${{ needs.test.outputs.extra_tags }}

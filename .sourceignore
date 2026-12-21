@@ -1,0 +1,11 @@
+# Flux source artifact (source-controller, gitignore syntax): only what Flux applies.
+# kustomize-controller unpacks the artifact into its tmpfs on every reconcile
+# (FluxInstance kustomize patch), so OpenTofu, image sources, tests, docs and
+# scripts stay out. Every Flux Kustomization path is under gitops/, and no
+# kustomization.yaml there references a file outside it. Image automation is
+# unaffected: it pushes from its own clone, not from this artifact.
+# Proof that the filtered tree renders the same: `make check` (sourceignore step).
+/*
+!/gitops/
+# Runbooks next to the manifests; no kustomization reads them.
+/gitops/**/*.md

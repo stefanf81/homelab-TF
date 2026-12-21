@@ -1,17 +1,33 @@
+# Same charts as the former HelmRepositories (identical content at these versions),
+# from the publishers' OCI registries: Loki from grafana-community
+# (https://grafana-community.github.io/helm-charts), Alloy from grafana
+# (https://grafana.github.io/helm-charts).
 apiVersion: source.toolkit.fluxcd.io/v1
-kind: HelmRepository
+kind: OCIRepository
 metadata:
-  name: grafana-community
+  name: loki
   namespace: monitoring
 spec:
   interval: 24h
-  url: https://grafana-community.github.io/helm-charts
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+    operation: copy
+  ref:
+    tag: 22.1.0
+    digest: sha256:1d1d54e4525e85bc0061a0969357b7d3ef76493f74502ebc385a76d43a930546
+  url: oci://ghcr.io/grafana-community/helm-charts/loki
 ---
 apiVersion: source.toolkit.fluxcd.io/v1
-kind: HelmRepository
+kind: OCIRepository
 metadata:
-  name: grafana
+  name: alloy
   namespace: monitoring
 spec:
   interval: 24h
-  url: https://grafana.github.io/helm-charts
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+    operation: copy
+  ref:
+    tag: 1.17.0
+    digest: sha256:6210a850475c0e6aaba496b07c6b9c1f5413444fb29b40b7a39f21a02a8094d7
+  url: oci://ghcr.io/grafana/helm-charts/alloy

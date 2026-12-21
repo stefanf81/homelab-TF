@@ -26,11 +26,13 @@ gitops/
 │   ├── platform/               #   VictoriaMetrics stack, Grafana, routes, grafana secrets
 │   ├── app/                    #   App scrapes + 7 Grafana dashboards (TaskFlow Performance, AbuseIPDB Security, Blocked Sources, cert-manager, Kyverno, Cilium Agent, Hubble Flows)
 │   └── logging/                #   Loki, Alloy (TaskFlow app/WAF logs + derived WAF metrics, abuseipdb-sync logs, 12 platform namespaces, Hubble flow export) + 6 dashboards (WAF, Access Logs, Rate Limits, Falco, Trivy, Logging pipeline)
-├── images/                     # Custom images: WAF (Caddy+Coraza) and abuseipdb-sync Dockerfiles
 ├── RENOVATE.md                  #   Dependency-update bot activation and operation
 ├── README.md                   # GitOps directory overview
 └── FLUX_BOOTSTRAP.md    # Instructions for remote Git & Flux CD integration
 ```
+
+Only what Flux applies lives here. Image sources are in the top-level `images/`, the
+monitoring validators in `tests/monitoring/`.
 
 **Cluster variables.** `clusters/taskflow/cluster-vars.yaml` holds `DOMAIN`, `GATEWAY_IP`, `NODE_IP`, `LAN_CIDR` and the `LB_POOL_START`/`LB_POOL_STOP` range. Kustomizations that render them (`infra-controllers`, `infra-configs`, `taskflow-app`, `monitoring`, `policy-reporter`, `hubble-ui`, `abuseipdb`) declare `postBuild.substituteFrom: cluster-vars`; manifests use `${DOMAIN}`, `${NODE_IP}` and so on. Write a literal `${...}` as `$${...}`. `scripts/validate-gitops.sh` emulates the substitution and fails if a path uses a variable without the `postBuild` block.
 

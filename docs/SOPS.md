@@ -174,7 +174,7 @@ new public key into `.sops.yaml`, write your own values into each `*-secrets.yam
 
 **Where the private key lives:** in `key.txt` on the workstation and in
 `flux-system/sops-age`. k3s secrets encryption at rest is not enabled
-(`modules/proxmox/main.tf` sets no `secrets-encryption`), so the key is stored unencrypted
+(`modules/proxmox/templates/cloud-init.yaml.tftpl` sets no `secrets-encryption`), so the key is stored unencrypted
 in the k3s datastore and in VM backups; keep an offline copy of `key.txt` in a password
 manager.
 

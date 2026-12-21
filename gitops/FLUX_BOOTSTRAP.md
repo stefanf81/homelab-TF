@@ -325,7 +325,7 @@ ConfigMap; change the HelmRelease and commit.
 New nodes get `coredns` in the k3s `disable:` list from cloud-init. A node installed
 before that still runs the packaged addon; migrate it in a maintenance window. Keep the
 existing settings in `/etc/rancher/k3s/config.yaml` and make the single `disable:` list
-name every disabled component, as `modules/proxmox/main.tf` writes it. `--disable` flags
+name every disabled component, as `modules/proxmox/templates/cloud-init.yaml.tftpl` writes it. `--disable` flags
 still on the unit's `ExecStart` replace the YAML list entirely, so move them into
 `config.yaml` first (`docs/reports/REMEDIATION_PLAN_2026-10.md` REL-00):
 

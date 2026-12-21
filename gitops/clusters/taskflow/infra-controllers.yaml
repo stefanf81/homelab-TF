@@ -5,13 +5,7 @@ metadata:
   namespace: flux-system
 spec:
   interval: 30m
-  retryInterval: 5m
   path: ./gitops/infrastructure/controllers
-  prune: true
-  sourceRef:
-    kind: GitRepository
-    name: flux-system
-  wait: true
   timeout: 10m
   decryption:
     provider: sops

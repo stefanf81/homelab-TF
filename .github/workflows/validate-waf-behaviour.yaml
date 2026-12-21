@@ -12,14 +12,14 @@ on:
       - main
     paths:
       - 'gitops/apps/taskflow/*-waf.yaml'
-      - 'gitops/images/taskflow-caddy-coraza/tests/**'
+      - 'images/taskflow-caddy-coraza/tests/**'
       - '.github/workflows/validate-waf-behaviour.yaml'
   push:
     branches:
       - main
     paths:
       - 'gitops/apps/taskflow/*-waf.yaml'
-      - 'gitops/images/taskflow-caddy-coraza/tests/**'
+      - 'images/taskflow-caddy-coraza/tests/**'
       - '.github/workflows/validate-waf-behaviour.yaml'
 
 concurrency:
@@ -60,4 +60,4 @@ jobs:
 
       # No TEST_IMAGE: each WAF is tested with the image its Deployment pins.
       - name: Run identity, rate-limit and probe tests
-        run: gitops/images/taskflow-caddy-coraza/tests/run-tests.sh
+        run: images/taskflow-caddy-coraza/tests/run-tests.sh

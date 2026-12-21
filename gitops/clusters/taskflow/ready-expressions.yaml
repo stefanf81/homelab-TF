@@ -1,0 +1,18 @@
+# Named readyExpr values for the dependsOn entries of the Kustomizations in this
+# directory. Write `readyExpr: applied-once` on a dependency; kustomization.yaml
+# replaces the name with the CEL below (replacements) when Flux builds this path.
+# local-config: kustomize drops this object from its output, it is never applied.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: flux-ready-expressions
+  annotations:
+    config.kubernetes.io/local-config: "true"
+data:
+  # The dependency has applied at least once (its inventory has entries); it need
+  # not be healthy. For dependencies that only have to exist, e.g. the Gateway for an
+  # HTTPRoute or a namespace for a Role, so that one unhealthy workload does not hold
+  # back the Kustomizations after it (docs/ARCHITECTURE.md §4.1).
+  applied-once: >-
+    has(dep.status) && has(dep.status.inventory) &&
+    has(dep.status.inventory.entries) && size(dep.status.inventory.entries) > 0

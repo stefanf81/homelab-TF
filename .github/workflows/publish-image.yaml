@@ -2,7 +2,7 @@ name: Publish Image
 
 # =============================================================================
 # Reusable publication workflow for the images this repository builds
-# (gitops/images/*). The build workflows call it from `main` after their own
+# (images/*). The build workflows call it from `main` after their own
 # tests and Trivy gate; it never runs on its own.
 #
 #   push     builds the image cold and pushes it by digest only (no tag), with
@@ -105,7 +105,7 @@ jobs:
             exit 1
           fi
           [[ "$IMAGE_NAME" =~ ^[a-z0-9][a-z0-9._-]*$ ]] || { echo "::error::invalid image name '$IMAGE_NAME'"; exit 1; }
-          [[ "$CONTEXT" =~ ^gitops/images/[a-z0-9._-]+$ ]] || { echo "::error::context must be gitops/images/<name>, not '$CONTEXT'"; exit 1; }
+          [[ "$CONTEXT" =~ ^images/[a-z0-9._-]+$ ]] || { echo "::error::context must be images/<name>, not '$CONTEXT'"; exit 1; }
           for t in "$TAG" $EXTRA_TAGS; do
             [[ "$t" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] || { echo "::error::invalid tag '$t'"; exit 1; }
           done
@@ -146,7 +146,7 @@ jobs:
           if err=$(docker buildx imagetools inspect "${IMAGE}:${TAG}" 2>&1 >/dev/null); then
             echo "exists=true" >> "$GITHUB_OUTPUT"
             echo "::warning::${IMAGE}:${TAG} is already published; nothing to publish. Bump IMAGE_REVISION to publish a new revision."
-          elif printf '%s\n' "$err" | grep -qF "${IMAGE}:${TAG}: not found"; then
+          elif grep -qF "${IMAGE}:${TAG}: not found" <<< "$err"; then
             echo "exists=false" >> "$GITHUB_OUTPUT"
           else
             echo "::error::cannot tell whether ${IMAGE}:${TAG} is published: $err"

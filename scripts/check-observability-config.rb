@@ -69,9 +69,9 @@ class ObservabilityConfigTest < Minitest::Test
   # apiserver scrape already drops; the SLI histogram feeds the burn-rate rules and
   # apiserver_request_duration_seconds _sum/_count feed the dashboards.
   def test_k3s_disabled_metrics_are_already_unused
-    snippet = File.read(File.join(ROOT, 'modules/proxmox/main.tf'))
+    snippet = File.read(File.join(ROOT, 'modules/proxmox/templates/cloud-init.yaml.tftpl'))
     flag = snippet[/"disabled-metrics=([^"]+)"/, 1]
-    refute_nil flag, 'disabled-metrics not found in modules/proxmox/main.tf'
+    refute_nil flag, 'disabled-metrics not found in modules/proxmox/templates/cloud-init.yaml.tftpl'
     disabled = flag.split(',')
     assert_equal disabled.uniq, disabled
     endpoint = values('gitops/monitoring/platform/release.yaml').dig('kubeApiServer', 'vmScrape', 'spec', 'endpoints').first

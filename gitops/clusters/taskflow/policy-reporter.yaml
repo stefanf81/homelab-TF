@@ -12,20 +12,12 @@ spec:
   dependsOn:
     - name: infra-controllers
     - name: taskflow-app
-      readyExpr: >-
-        has(dep.status) && has(dep.status.inventory) &&
-        has(dep.status.inventory.entries) && size(dep.status.inventory.entries) > 0
+      readyExpr: applied-once
     # The Trivy adapter watches VulnerabilityReport/ConfigAuditReport CRDs owned by
     # trivy-operator; without this ordering it crash-loops until they exist.
     - name: trivy-operator
   interval: 30m
-  retryInterval: 5m
   path: ./gitops/platform/policy-reporter
-  prune: true
-  sourceRef:
-    kind: GitRepository
-    name: flux-system
-  wait: true
   timeout: 10m
   # Decrypt the SOPS-encrypted GitHub OAuth secret (reuses the same age key as monitoring).
   decryption:

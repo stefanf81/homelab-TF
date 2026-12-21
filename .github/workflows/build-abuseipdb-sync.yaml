@@ -5,12 +5,12 @@ on:
     branches:
       - main
     paths:
-      - 'gitops/images/abuseipdb-sync/**'
+      - 'images/abuseipdb-sync/**'
   pull_request:
     branches:
       - main
     paths:
-      - 'gitops/images/abuseipdb-sync/**'
+      - 'images/abuseipdb-sync/**'
       - '.github/workflows/build-abuseipdb-sync.yaml'
       - '.github/actions/install-trivy/**'
       - '.github/workflows/publish-image.yaml'
@@ -63,7 +63,7 @@ jobs:
       - name: Lint Dockerfile (hadolint)
         uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
         with:
-          dockerfile: gitops/images/abuseipdb-sync/Dockerfile
+          dockerfile: images/abuseipdb-sync/Dockerfile
 
       # A changed image recipe or Go source must ship under a new APP_VERSION or
       # IMAGE_REVISION so published version tags are never overwritten in GHCR.
@@ -74,7 +74,7 @@ jobs:
           BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
-          DOCKERFILE=gitops/images/abuseipdb-sync/Dockerfile
+          DOCKERFILE=images/abuseipdb-sync/Dockerfile
           base=""
           if [ "${EVENT_NAME:-}" = "pull_request" ] && [ -n "${PR_BASE:-}" ] && git rev-parse --verify --quiet "$PR_BASE" >/dev/null; then
             base="$PR_BASE"
@@ -87,13 +87,18 @@ jobs:
             echo "no base commit; skipping revision guard"
             exit 0
           fi
-          changed=$(git diff --name-only "$base" HEAD -- 'gitops/images/abuseipdb-sync/' | grep -v '_test\.go$' || true)
+          # Compare the source trees by content, so a move of the directory is not a
+          # source change: before 2026-12 it lived under gitops/images/.
+          SRC=images/abuseipdb-sync
+          old_src="$SRC"
+          git cat-file -e "$base:$old_src" 2>/dev/null || old_src="gitops/$SRC"
+          changed=$(git diff --name-only "$base:$old_src" "HEAD:$SRC" | grep -v '_test\.go$' || true)
           if [ -z "$changed" ]; then
             echo "only tests (or nothing) changed since $base; no revision bump required"
             exit 0
           fi
-          old_ver=$(git show "$base:$DOCKERFILE" | grep '^ARG APP_VERSION=' | cut -d= -f2 | tr -d ' "')
-          old_rev=$(git show "$base:$DOCKERFILE" | grep '^ARG IMAGE_REVISION=' | cut -d= -f2 | tr -d ' "')
+          old_ver=$(git show "$base:$old_src/Dockerfile" | grep '^ARG APP_VERSION=' | cut -d= -f2 | tr -d ' "')
+          old_rev=$(git show "$base:$old_src/Dockerfile" | grep '^ARG IMAGE_REVISION=' | cut -d= -f2 | tr -d ' "')
           new_ver=$(grep '^ARG APP_VERSION=' "$DOCKERFILE" | cut -d= -f2 | tr -d ' "')
           new_rev=$(grep '^ARG IMAGE_REVISION=' "$DOCKERFILE" | cut -d= -f2 | tr -d ' "')
           if [ "${old_ver}-${old_rev}" = "${new_ver}-${new_rev}" ]; then
@@ -107,12 +112,12 @@ jobs:
         run: |
           set -euo pipefail
 
-          APP_VER=$(grep '^ARG APP_VERSION=' gitops/images/abuseipdb-sync/Dockerfile | cut -d= -f2 | tr -d ' "')
-          REV=$(grep '^ARG IMAGE_REVISION=' gitops/images/abuseipdb-sync/Dockerfile | cut -d= -f2 | tr -d ' "')
+          APP_VER=$(grep '^ARG APP_VERSION=' images/abuseipdb-sync/Dockerfile | cut -d= -f2 | tr -d ' "')
+          REV=$(grep '^ARG IMAGE_REVISION=' images/abuseipdb-sync/Dockerfile | cut -d= -f2 | tr -d ' "')
           # The Go version is the tag of the digest-pinned builder image
           # (ARG GO_IMAGE=golang:<version>-alpine@sha256:<digest>), so the tests
           # below and the image build use the same toolchain version.
-          GO_VER=$(sed -n 's/^ARG GO_IMAGE=golang:\([0-9][0-9.]*\)-alpine@sha256:[0-9a-f]\{64\}$/\1/p' gitops/images/abuseipdb-sync/Dockerfile)
+          GO_VER=$(sed -n 's/^ARG GO_IMAGE=golang:\([0-9][0-9.]*\)-alpine@sha256:[0-9a-f]\{64\}$/\1/p' images/abuseipdb-sync/Dockerfile)
 
           [[ "$APP_VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid app version: $APP_VER" >&2; exit 1; }
           [[ "$REV" =~ ^r[0-9]+$ ]] || { echo "Invalid image revision: $REV" >&2; exit 1; }
@@ -137,12 +142,12 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ steps.versions.outputs.go_version }}
-          cache-dependency-path: gitops/images/abuseipdb-sync/go.sum
+          cache-dependency-path: images/abuseipdb-sync/go.sum
 
       - name: Run Go tests
         run: |
           set -euo pipefail
-          cd gitops/images/abuseipdb-sync
+          cd images/abuseipdb-sync
           go vet ./...
           go test -race ./...
 
@@ -158,8 +163,8 @@ jobs:
       - name: Build image for scan (no push)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          context: gitops/images/abuseipdb-sync
-          file: gitops/images/abuseipdb-sync/Dockerfile
+          context: images/abuseipdb-sync
+          file: images/abuseipdb-sync/Dockerfile
           platforms: linux/amd64
           load: true
           push: false
@@ -222,7 +227,7 @@ jobs:
     uses: ./.github/workflows/publish-image.yaml
     with:
       image: abuseipdb-sync
-      context: gitops/images/abuseipdb-sync
+      context: images/abuseipdb-sync
       tag: ${{ needs.test.outputs.image_tag }}
       extra-tags: ${{ needs.test.outputs.extra_tags }}
       # No Go build-arg: the builder image is pinned by digest in the

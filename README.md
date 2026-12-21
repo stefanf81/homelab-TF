@@ -13,16 +13,22 @@ Before starting bring-up from scratch, ensure the following CLI tools are instal
 - **Kubernetes Management:** `kubectl`, `helm`, [Flux CLI](https://fluxcd.io/flux/cmd/) 2.10.x (same minor as the `FluxInstance`; `scripts/check-tool-versions.sh` enforces it) (optional: [Cilium CLI](https://github.com/cilium/cilium-cli) for ad-hoc `cilium`/`hubble` inspection)
 - **Secrets Management:** [SOPS](https://github.com/getsops/sops) (≥ v3.9), [age](https://github.com/FiloSottile/age)
 
-`mise install` (see `mise.toml`) installs pinned versions of OpenTofu, kubectl, Kustomize, Helm, kubeconform, tflint, Flux, SOPS and age; `make lint` (tflint) and `make validate-gitops` (render and schema-check every Flux path) run the same checks as the matching CI steps.
+`mise install` (see `mise.toml`) installs pinned versions of OpenTofu, kubectl, Kustomize, Helm, kubeconform, tflint, Flux, SOPS, age, lefthook, actionlint and shellcheck. Then:
 
-You also need access to a **Proxmox VE 9.x** host (8.x is end of life) with an API token (with VM creation, Datastore, and Network privileges) and SSH agent access (`root@<proxmox>`) for cloud-init snippet uploads (`providers.tf`).
+- `make hooks` (once per clone): pre-commit checks on the staged files (`.lefthook.yml`): SOPS encryption of secrets, YAML/JSON syntax, `tofu fmt`, `gofmt`, actionlint. Bypass once with `git commit --no-verify`; CI runs the same checks.
+- `make check`: every CI check that needs no Docker or credentials, with CI's commands (`make check-full` adds the Docker-backed WAF/monitoring suites, zizmor and the Renovate validator; `SKIP=step,...` leaves steps out). It also needs ruby, python3 with PyYAML and go from the system.
+
+You also need access to a **Proxmox VE 9.x** host (8.x is end of life) with an API token (with VM creation, Datastore, and Network privileges) and SSH agent access (`root@<proxmox>`) for cloud-init snippet uploads (`providers.tf`; version pins in `versions.tf`).
 
 ---
 
 ## 📁 Repository Layout
 
-- `modules/proxmox` – Provisions the pinned Ubuntu 26.04 VM; cloud-init installs the configured `k3s_version` at boot (no SSH provisioning; the only SSH use is the one-shot kubeconfig fetch in `modules/k3s-kubeconfig`).
+- `modules/proxmox` – Provisions the pinned Ubuntu 26.04 VM; cloud-init (`templates/cloud-init.yaml.tftpl`) installs the configured `k3s_version` at boot (no SSH provisioning; the only SSH use is the one-shot kubeconfig fetch in `modules/k3s-kubeconfig`).
 - `modules/k3s-kubeconfig` – SSHs into the node once cloud-init finishes, fetches `/etc/rancher/k3s/k3s.yaml`, and writes a local `kubeconfig.yaml`.
+- `images/` – Sources of the images this repo builds and signs (TaskFlow Caddy+Coraza WAF, `abuseipdb-sync`, the publish canary), each with its own tests; built by `.github/workflows/build-*.yaml`.
+- `.sourceignore` – Keeps everything but `gitops/` out of the Flux source artifact (`scripts/check-sourceignore.sh` proves every Flux path still renders the same).
+- `tests/` – Repository tests outside the Flux tree: `*.tftest.hcl` (`tofu test`, plan-only, mocked Proxmox provider; also `modules/proxmox/tests/`) and `tests/monitoring/` (dashboard, Alloy, Loki and monitoring-config validators, see its README).
 - `gitops/` – Declarative Flux v2 manifests:
   - `gitops/infrastructure/controllers` – Gateway API CRDs (`v1.6.3`), Cilium v1.20.5, cert-manager, CoreDNS, Proxmox CSI, Kyverno, Falco, Trivy Operator, Reloader, Flux Operator.
   - `gitops/infrastructure/configs` – Cilium LB IP pool (`192.168.50.200-250`) and L2 announcement policy, `GatewayClass`, Let's Encrypt ClusterIssuers, `PriorityClass/taskflow-critical`, Hubble pod-network isolation, and the AbuseIPDB ingress deny policy.
@@ -30,7 +36,6 @@ You also need access to a **Proxmox VE 9.x** host (8.x is end of life) with an A
   - `gitops/apps/taskflow` – Spring Boot 4.1.1 backend, Angular 22 frontend, Caddy+Coraza WAFs, PostgreSQL 19, Redis 8.10, Jaeger.
   - `gitops/apps/kyverno-policies` – CEL `ValidatingPolicy` admission rules (`Deny`, fail-open) and `ImageValidatingPolicy` signature/attestation checks for the TaskFlow images.
   - `gitops/monitoring` – VictoriaMetrics TSDB + Grafana stack + metrics-server + Loki/Alloy + 13 custom/vendored dashboards (Taskflow WAF/Access Logs/Rate Limits/Performance, Blocked Sources, AbuseIPDB, Cilium Agent, Hubble Flows, Falco, Trivy, Kyverno, cert-manager, Logging pipeline).
-  - `gitops/images` – Custom image sources: TaskFlow Caddy+Coraza WAF and `abuseipdb-sync`.
   - `gitops/clusters/taskflow` – Cluster root Kustomizations and `cluster-vars`.
 
 ---
@@ -80,7 +85,7 @@ make kubeconfig  # Waits for k3s boot to finish and fetches kubeconfig.yaml
 
 Export `KUBECONFIG` for the session:
 ```bash
-export KUBECONFIG=$PWD/kubeconfig.yaml
+export KUBECONFIG="$(tofu output -raw kubeconfig_path)"
 kubectl get nodes
 ```
 
@@ -124,7 +129,10 @@ make apply        # VM + kubeconfig fetch in one plan
 make bootstrap-foundation  # Pre-Flux foundation (see gitops/FLUX_BOOTSTRAP.md §2)
 make fmt          # Fail on formatting drift (`tofu fmt -recursive` fixes it)
 make validate     # Static validation of the root and child modules (after `make init`)
+make test         # tofu test: input validation and rendered cloud-init (mocked provider, no credentials)
 make lint         # tflint
+make check        # All CI checks without Docker (check-full: with Docker); see scripts/check.sh
+make hooks        # Install the pre-commit hooks (.lefthook.yml)
 make validate-gitops  # Render and schema-check every path Flux reconciles
 make cache        # Show the provider cache size
 make cache-clean  # Wipe cached provider binaries
