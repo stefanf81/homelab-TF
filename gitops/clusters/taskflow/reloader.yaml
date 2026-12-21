@@ -11,19 +11,9 @@ metadata:
 spec:
   dependsOn:
     - name: taskflow-app
-      readyExpr: >-
-        has(dep.status) && has(dep.status.inventory) &&
-        has(dep.status.inventory.entries) && size(dep.status.inventory.entries) > 0
+      readyExpr: applied-once
     - name: abuseipdb
-      readyExpr: >-
-        has(dep.status) && has(dep.status.inventory) &&
-        has(dep.status.inventory.entries) && size(dep.status.inventory.entries) > 0
+      readyExpr: applied-once
   interval: 1h
-  retryInterval: 5m
   timeout: 5m
-  sourceRef:
-    kind: GitRepository
-    name: flux-system
   path: ./gitops/infrastructure/controllers/reloader
-  prune: true
-  wait: true

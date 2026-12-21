@@ -18,17 +18,9 @@ spec:
   dependsOn:
     - name: infra-controllers
     - name: taskflow-app
-      readyExpr: >-
-        has(dep.status) && has(dep.status.inventory) &&
-        has(dep.status.inventory.entries) && size(dep.status.inventory.entries) > 0
+      readyExpr: applied-once
   interval: 30m
-  retryInterval: 5m
   path: ./gitops/monitoring/platform
-  prune: true
-  sourceRef:
-    kind: GitRepository
-    name: flux-system
-  wait: true
   timeout: 10m
   # Decrypt the SOPS-encrypted Grafana admin secret (reuses the same age key as taskflow-app).
   decryption:

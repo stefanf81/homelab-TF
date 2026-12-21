@@ -10,11 +10,5 @@ spec:
   dependsOn:
     - name: monitoring
   interval: 30m
-  retryInterval: 5m
   path: ./gitops/monitoring/app
-  prune: true
-  sourceRef:
-    kind: GitRepository
-    name: flux-system
-  wait: true
   timeout: 10m

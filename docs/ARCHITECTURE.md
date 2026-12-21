@@ -155,6 +155,13 @@ taskflow-app ──(applied)──────▶ monitoring (VictoriaMetrics + 
 > automation rolls the app often) from freezing monitoring, logging, Hubble UI,
 > Policy Reporter and Reloader, which are what you need to debug it. On a fresh
 > cluster the ordering is unchanged: nothing has an inventory until it has applied.
+>
+> **Where the shared settings live.** The files in `gitops/clusters/taskflow/` hold only
+> what differs per Kustomization. `sourceRef`, `prune: true`, `wait: true` and
+> `retryInterval: 5m` come from one patch in that directory's `kustomization.yaml`. An
+> *(applied)* dependency is written `readyExpr: applied-once`; a `replacements` rule
+> fills in the CEL from `ready-expressions.yaml` and names the Kustomizations that use
+> it (`scripts/validate-gitops.sh` fails if one is missing).
 
 ### 4.2 Flux Kustomizations
 | Name | Path | Interval | Prune | Wait | Timeout | Depends On |

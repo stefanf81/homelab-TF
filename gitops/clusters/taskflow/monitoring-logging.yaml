@@ -12,39 +12,19 @@ spec:
     # existence: each dependency is required to have applied once (readyExpr), not to
     # be healthy, so one unhealthy workload does not freeze log collection.
     - name: taskflow-app
-      readyExpr: >-
-        has(dep.status) && has(dep.status.inventory) &&
-        has(dep.status.inventory.entries) && size(dep.status.inventory.entries) > 0
+      readyExpr: applied-once
     - name: trivy-operator
-      readyExpr: >-
-        has(dep.status) && has(dep.status.inventory) &&
-        has(dep.status.inventory.entries) && size(dep.status.inventory.entries) > 0
+      readyExpr: applied-once
     - name: policy-reporter
-      readyExpr: >-
-        has(dep.status) && has(dep.status.inventory) &&
-        has(dep.status.inventory.entries) && size(dep.status.inventory.entries) > 0
+      readyExpr: applied-once
     - name: hubble-ui
-      readyExpr: >-
-        has(dep.status) && has(dep.status.inventory) &&
-        has(dep.status.inventory.entries) && size(dep.status.inventory.entries) > 0
+      readyExpr: applied-once
     - name: reloader
-      readyExpr: >-
-        has(dep.status) && has(dep.status.inventory) &&
-        has(dep.status.inventory.entries) && size(dep.status.inventory.entries) > 0
+      readyExpr: applied-once
     - name: renovate
-      readyExpr: >-
-        has(dep.status) && has(dep.status.inventory) &&
-        has(dep.status.inventory.entries) && size(dep.status.inventory.entries) > 0
+      readyExpr: applied-once
     - name: falco
-      readyExpr: >-
-        has(dep.status) && has(dep.status.inventory) &&
-        has(dep.status.inventory.entries) && size(dep.status.inventory.entries) > 0
+      readyExpr: applied-once
   interval: 30m
-  retryInterval: 5m
   path: ./gitops/monitoring/logging
-  prune: true
-  sourceRef:
-    kind: GitRepository
-    name: flux-system
-  wait: true
   timeout: 10m

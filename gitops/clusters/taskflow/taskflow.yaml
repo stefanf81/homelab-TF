@@ -7,13 +7,7 @@ spec:
   dependsOn:
     - name: infra-configs
   interval: 10m
-  retryInterval: 5m
   path: ./gitops/apps/taskflow
-  prune: true
-  sourceRef:
-    kind: GitRepository
-    name: flux-system
-  wait: true
   timeout: 5m
   # Decrypt SOPS-encrypted manifests (e.g. *-secrets.yaml) using the age key
   # stored in the sops-age Secret. Seed that Secret once before the first sync;

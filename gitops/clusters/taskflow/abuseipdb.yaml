@@ -19,13 +19,7 @@ spec:
   dependsOn:
     - name: infra-controllers
   interval: 30m
-  retryInterval: 5m
   path: ./gitops/platform/abuseipdb
-  prune: true
-  sourceRef:
-    kind: GitRepository
-    name: flux-system
-  wait: true
   timeout: 5m
   # Decrypt the SOPS-encrypted AbuseIPDB API key and Cloudflare API token
   # (reuses the same age key).

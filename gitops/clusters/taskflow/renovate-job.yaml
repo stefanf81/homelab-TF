@@ -7,14 +7,8 @@ spec:
   dependsOn:
     - name: renovate
   interval: 1h
-  retryInterval: 5m
   timeout: 5m
-  sourceRef:
-    kind: GitRepository
-    name: flux-system
   path: ./gitops/platform/renovate/job
-  prune: true
-  wait: true
   decryption:
     provider: sops
     secretRef:

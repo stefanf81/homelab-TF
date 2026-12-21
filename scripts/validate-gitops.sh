@@ -69,6 +69,18 @@ render() {
 }
 
 fail=0
+
+# Named readyExpr values (gitops/clusters/taskflow/ready-expressions.yaml) must all be
+# replaced. One left in the build means its Kustomization is missing from the
+# replacement targets in that directory's kustomization.yaml, and Flux would read the
+# name as a CEL expression.
+root="$(build gitops/clusters/taskflow)"
+if leftover="$(grep -nE '^ +readyExpr: applied-once$' <<< "$root")"; then
+  echo "UNREPLACED readyExpr name in gitops/clusters/taskflow (add the Kustomization to the replacement targets):" >&2
+  echo "$leftover" >&2
+  fail=1
+fi
+
 for p in "${paths[@]}"; do
   if [ ! -d "$p" ]; then
     echo "MISSING $p (referenced by a Flux Kustomization)" >&2
