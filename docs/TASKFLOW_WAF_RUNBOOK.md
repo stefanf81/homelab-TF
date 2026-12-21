@@ -449,8 +449,8 @@ counter and the duration histogram.
 This checks syntax, not live field contents, rendering, query cost, or
 series-limit behavior. Validator regression tests also run in CI.
 
-The test image defaults to the pinned chart's `appVersion`, resolved from its
-HelmRepository index; an explicit release image tag takes precedence. The
+The test image defaults to the pinned chart's `appVersion`, resolved from the
+OCI chart's metadata at the pinned digest (`gitops/monitoring/logging/repositories.yaml`); an explicit release image tag takes precedence. The
 running container's build-info version must match that deployed version, even
 when `LOKI_IMAGE` is overridden or digest-pinned. For deliberate migration
 testing only, use `LOKI_IMAGE=<candidate> ALLOW_LOKI_VERSION_MISMATCH=1` to permit

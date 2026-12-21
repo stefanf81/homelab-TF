@@ -237,6 +237,7 @@
       "description": "Group VictoriaMetrics stack components together",
       "matchPackageNames": [
         "victoria-metrics-k8s-stack",
+        "ghcr.io/victoriametrics/helm-charts/victoria-metrics-k8s-stack",
         "victoriametrics/operator",
         "grafana/grafana"
       ],
@@ -255,7 +256,9 @@
       "description": "Group Logging components together",
       "matchPackageNames": [
         "loki",
-        "alloy"
+        "alloy",
+        "ghcr.io/grafana-community/helm-charts/loki",
+        "ghcr.io/grafana/helm-charts/alloy"
       ],
       "groupName": "Logging Stack"
     },

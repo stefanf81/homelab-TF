@@ -527,7 +527,7 @@ homelab-TF/
 │       ├── platform/                # Operator + CRDs + storage + Grafana secret
 │       │   ├── README.md            # Deployment-safety notes (vmalert, vmagent queue, Recreate strategies)
 │       │   ├── namespace.yaml       # monitoring namespace
-│       │   ├── repository.yaml      # victoriametrics HelmRepository
+│       │   ├── repository.yaml      # victoria-metrics-k8s-stack OCIRepository
 │       │   ├── grafana-secrets.yaml # SOPS-encrypted Grafana admin & GitHub OAuth (age-encrypted)
 │       │   ├── release.yaml         # victoria-metrics-k8s-stack HelmRelease (tuned; sidecar folder provisioning)
 │       │   ├── network-policies.yaml # monitoring ingress default-deny + Loki cross-namespace allow
@@ -549,7 +549,7 @@ homelab-TF/
 │       │   ├── loki-datasource.yaml # Loki datasource auto-provisioned in Grafana
 │       │   ├── dashboards/          # Falco, Trivy, WAF, access-log, rate-limit, Logging pipeline dashboards
 │       │   │                        # (standalone JSON + configMapGenerator + SOURCE.md)
-│       │   ├── repositories.yaml    # HelmRepository definitions
+│       │   ├── repositories.yaml    # loki and alloy OCIRepositories
 │       │   ├── vmservicescrapes.yaml # Loki + Alloy metrics scrapes
 │       │   └── kustomization.yaml
 │       └── tests/                   # Offline dashboard/Alloy/Loki validators (not reconciled by Flux)
