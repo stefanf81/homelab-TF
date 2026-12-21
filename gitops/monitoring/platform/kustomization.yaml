@@ -8,6 +8,7 @@ resources:
   - vmsingle-secrets.yaml
   - release.yaml
   - apiserver-recording-rules.yaml
+  - container-memory-rules.yaml
   - routes.yaml
   - metrics-server-repository.yaml
   - metrics-server-release.yaml

@@ -1,0 +1,75 @@
+# Container memory alerts for the taskflow and monitoring namespaces (REL-01 delivery:
+# notify="true" reaches the phone receiver, gitops/monitoring/platform/release.yaml).
+#
+# The 2026-12 memory work (homelab-TF #167-#184) tightened about a dozen limits, several
+# sized from local measurements rather than production peaks (the WAFs, the exporters,
+# the backend after the taskflow-enterprise BENCHMARKS.md §98 load test). Until then the
+# only memory alert was LokiHighMemory, and the bundled KubePodCrashLooping fires only
+# after repeated restarts, so a single OOM kill went unnoticed. These two rules close
+# that gap; the manifests' comments say which limit to raise.
+#
+# Metrics: cAdvisor container_memory_working_set_bytes (kubelet scrape, container/pod/
+# namespace labels kept) and kube-state-metrics, the same series LokiHighMemory uses.
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMRule
+metadata:
+  name: container-memory
+  namespace: monitoring
+spec:
+  groups:
+    - name: container-memory
+      interval: 60s
+      rules:
+        # Loki has its own 85 % alert (logging/alert-rules.yaml), so it is excluded here.
+        # 90 % for 15 minutes: a short spike (a Grafana query, a JIT burst) is not paged,
+        # a working set that has settled near the limit is.
+        - alert: ContainerMemoryNearLimit
+          expr: |
+            max by (namespace, pod, container) (
+              container_memory_working_set_bytes{namespace=~"taskflow|monitoring", container!="", container!="POD", container!="loki"}
+            )
+              / on (namespace, pod, container)
+            max by (namespace, pod, container) (
+              kube_pod_container_resource_limits{namespace=~"taskflow|monitoring", resource="memory"}
+            )
+              > 0.9
+          for: 15m
+          labels:
+            severity: warning
+            notify: "true"
+          annotations:
+            summary: "{{ $labels.namespace }}/{{ $labels.container }} at {{ $value | humanizePercentage }} of its memory limit"
+            description: >-
+              Pod {{ $labels.pod }}: the working set has been above 90 % of the container's
+              memory limit for 15 minutes; an OOM kill is likely next. Raise the limit in the
+              workload's manifest (for Go programs together with GOMEMLIMIT, for the backend
+              the heap follows at MaxRAMPercentage=50).
+
+        # Fires on the first OOM kill, not after a crash loop. kube-state-metrics keeps the
+        # last termination reason until the next one, so the restart counter must also have
+        # moved in the window; otherwise an old OOM would keep firing. The counter is
+        # compared with its own 15-minute minimum instead of increase()/delta()/changes():
+        # MetricsQL counts a series' first sample as a change when the series starts inside
+        # the window (after a scrape gap), which re-fired old OOMs in the unit test; the
+        # minimum still catches a new pod's first restart (0 -> 1).
+        - alert: ContainerOOMKilled
+          expr: |
+            max by (namespace, pod, container) (
+              kube_pod_container_status_last_terminated_reason{namespace=~"taskflow|monitoring", reason="OOMKilled"}
+            )
+              * on (namespace, pod, container)
+            max by (namespace, pod, container) (
+              kube_pod_container_status_restarts_total{namespace=~"taskflow|monitoring"}
+                - min_over_time(kube_pod_container_status_restarts_total{namespace=~"taskflow|monitoring"}[15m])
+            )
+              > 0
+          labels:
+            severity: warning
+            notify: "true"
+          annotations:
+            summary: "{{ $labels.namespace }}/{{ $labels.container }} was OOMKilled"
+            description: >-
+              Pod {{ $labels.pod }} restarted after hitting its memory limit in the last 15
+              minutes. Raise the limit in the workload's manifest; for the backend, check
+              /var/log/taskflow for a heap dump first (a JVM OutOfMemoryError exits the
+              process and is not reported as OOMKilled).
