@@ -146,7 +146,7 @@ jobs:
           if err=$(docker buildx imagetools inspect "${IMAGE}:${TAG}" 2>&1 >/dev/null); then
             echo "exists=true" >> "$GITHUB_OUTPUT"
             echo "::warning::${IMAGE}:${TAG} is already published; nothing to publish. Bump IMAGE_REVISION to publish a new revision."
-          elif printf '%s\n' "$err" | grep -qF "${IMAGE}:${TAG}: not found"; then
+          elif grep -qF "${IMAGE}:${TAG}: not found" <<< "$err"; then
             echo "exists=false" >> "$GITHUB_OUTPUT"
           else
             echo "::error::cannot tell whether ${IMAGE}:${TAG} is published: $err"

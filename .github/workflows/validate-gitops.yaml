@@ -19,6 +19,8 @@ on:
       - 'scripts/flux-postbuild.rb'
       - 'scripts/check-sops-secrets.rb'
       - 'scripts/check-postgres-major.rb'
+      - 'scripts/check-sourceignore.sh'
+      - '.sourceignore'
       - '.sops.yaml'
       - 'mise.toml'
       - '.github/workflows/validate-gitops.yaml'
@@ -36,6 +38,8 @@ on:
       - 'scripts/flux-postbuild.rb'
       - 'scripts/check-sops-secrets.rb'
       - 'scripts/check-postgres-major.rb'
+      - 'scripts/check-sourceignore.sh'
+      - '.sourceignore'
       - '.sops.yaml'
       - 'mise.toml'
       - '.github/workflows/validate-gitops.yaml'
@@ -83,6 +87,11 @@ jobs:
 
       - name: Build and validate
         run: scripts/validate-gitops.sh
+
+      # Flux builds from the artifact minus .sourceignore: every path must render the
+      # same from it as from the checkout.
+      - name: Check that .sourceignore keeps every Flux input
+        run: scripts/check-sourceignore.sh
 
       - name: Dry-run fresh-cluster foundation bootstrap
         run: scripts/bootstrap-foundation.sh --dry-run

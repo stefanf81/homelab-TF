@@ -49,12 +49,13 @@ it (CI: `.github/workflows/validate-gitops.yaml`, which also runs
 `scripts/bootstrap-foundation.sh --dry-run`, `ruby scripts/check-observability-config.rb`,
 `ruby scripts/check-sops-secrets.rb`, `ruby scripts/check-postgres-major.rb` (the PostgreSQL
 image major must match its data directory) and `scripts/check-tool-versions.sh`;
-`.github/workflows/validate-opentofu.yaml` runs `tofu fmt`, `tofu validate`, `tflint` and
+`.github/workflows/validate-opentofu.yaml` runs `tofu fmt`, `tofu validate`, `tofu test`, `tflint` and
 `scripts/check-tool-versions.sh` (so a `k3s_version` change is checked against kubectl),
 and `.github/workflows/validate-renovate.yaml` runs `renovate-config-validator --strict`).
 `.github/workflows/validate-waf-config.yaml` additionally runs
 `images/taskflow-caddy-coraza/tests/validate-configs.sh` across the WAF
 ConfigMaps, all 13 Grafana dashboards, pinned Helm renders, and disposable
 Alloy/Loki/VictoriaMetrics containers; `.github/workflows/validate-waf-behaviour.yaml`
-runs the WAF test suite against the pinned images. Locally: `make validate-gitops`,
-`make lint`.
+runs the WAF test suite against the pinned images. Locally: `make check` runs every
+check above that needs no Docker or credentials (`make check-full` adds the rest), and
+`make hooks` installs pre-commit checks on staged files (`.lefthook.yml`).

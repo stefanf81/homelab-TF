@@ -9,6 +9,10 @@
 #   a sops block with a MAC, and every data/stringData value an ENC[...] string.
 #
 # Offline and read-only; no keys needed. Run: ruby scripts/check-sops-secrets.rb
+#
+# With --staged FILE...: check only those files, as staged in the index (what the
+# commit will contain), not the working tree. The pre-commit hook (.lefthook.yml)
+# uses this; files outside gitops/ or not YAML are ignored.
 require "yaml"
 
 root = File.expand_path("..", __dir__)
@@ -18,10 +22,30 @@ rule = YAML.safe_load(File.read(".sops.yaml")).fetch("creation_rules").first
 path_regex = Regexp.new(rule.fetch("path_regex"))
 recipient = rule.fetch("age")
 
+staged = ARGV.first == "--staged"
+files = if staged
+          ARGV.drop(1).select { |f| f.start_with?("gitops/") }
+        else
+          `git ls-files -- gitops`.split("\n")
+        end.select { |f| f.end_with?(".yaml", ".yml") }
+
+read = lambda do |file|
+  next File.read(file) unless staged
+
+  content = IO.popen(["git", "show", ":#{file}"], &:read)
+  # Not in the index (e.g. staged for deletion): nothing will be committed.
+  $?.success? ? content : ""
+end
+
 errors = []
-files = `git ls-files -- gitops`.split("\n").select { |f| f.end_with?(".yaml", ".yml") }
 files.each do |file|
-  docs = YAML.load_stream(File.read(file)).compact.select { |d| d.is_a?(Hash) }
+  begin
+    docs = YAML.load_stream(read.call(file)).compact.select { |d| d.is_a?(Hash) }
+  rescue Psych::SyntaxError => e
+    # Cannot vouch for a file it cannot read: fail, but say why.
+    errors << "#{file}: not valid YAML, so its secrets cannot be checked (#{e.problem} at line #{e.line})"
+    next
+  end
   encrypted_path = path_regex.match?(file)
   docs.each do |doc|
     values = %w[data stringData].flat_map { |k| (doc[k] || {}).to_a }
@@ -45,7 +69,7 @@ files.each do |file|
 end
 
 if errors.empty?
-  puts "OK #{files.count { |f| path_regex.match?(f) }} SOPS secret files encrypted; no Secret data outside them"
+  puts "OK #{files.count { |f| path_regex.match?(f) }} SOPS secret files encrypted; no Secret data outside them" unless staged && files.empty?
 else
   warn errors.map { |e| "ERROR #{e}" }
   exit 1

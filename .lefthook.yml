@@ -1,0 +1,32 @@
+# Git hooks, run by lefthook (pinned in mise.toml). Install once per clone: `make hooks`.
+#
+# Fast checks on the staged files only, so a mistake is caught before it is
+# committed rather than in CI. `make check` runs everything CI runs.
+# Bypass once with `git commit --no-verify` (or LEFTHOOK=0); CI still runs the checks.
+pre-commit:
+  parallel: true
+  jobs:
+    # A Secret must never reach Git unencrypted: checks the staged content of
+    # *-secrets.yaml (and any manifest carrying Secret data) against .sops.yaml.
+    - name: sops-secrets
+      glob: "gitops/**/*.{yaml,yml}"
+      run: ruby scripts/check-sops-secrets.rb --staged {staged_files}
+      fail_text: "Secret data must be SOPS-encrypted in a *-secrets.yaml file: sops -e -i <file> (docs/SOPS.md)"
+
+    - name: yaml-json-syntax
+      glob: "*.{yaml,yml,json}"
+      run: ruby scripts/check-syntax.rb {staged_files}
+
+    - name: tofu-fmt
+      glob: "*.{tf,tftest.hcl}"
+      run: tofu fmt -check {staged_files}
+      fail_text: "Run: tofu fmt -recursive"
+
+    - name: gofmt
+      glob: "*.go"
+      run: test -z "$(gofmt -l {staged_files})"
+      fail_text: "Run: gofmt -w on the listed files (gofmt -l shows them)"
+
+    - name: actionlint
+      glob: ".github/workflows/*.{yaml,yml}"
+      run: actionlint {staged_files}

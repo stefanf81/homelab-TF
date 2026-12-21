@@ -4,8 +4,9 @@
 # Renovate's mise manager bumps them. flux2 must stay on the FluxInstance minor
 # (gitops/infrastructure/flux-instance/flux-instance.yaml) and kubectl on the k3s minor;
 # scripts/check-tool-versions.sh enforces both, and Renovate only proposes patches for them.
-# ruby (scripts/bootstrap-foundation.sh and the validators) and python3 with PyYAML
-# (the WAF and monitoring tests) come from the system, not from mise.
+# ruby (scripts/bootstrap-foundation.sh and the validators), python3 with PyYAML
+# (the WAF and monitoring tests) and go (Go tests; GOTOOLCHAIN fetches the version
+# each go.mod names) come from the system, not from mise.
 [tools]
 opentofu    = "1.13.11"
 kubectl     = "1.37.4"
@@ -16,3 +17,8 @@ tflint      = "0.66.0"
 flux2       = "2.10.2"
 sops        = "3.13.3"
 age         = "1.4.0"
+# Git hooks (.lefthook.yml; `make hooks` installs them) and `make check`.
+# actionlint matches the version validate-workflows.yaml pins; CI uses the runner's shellcheck.
+lefthook    = "2.3.3"
+actionlint  = "1.7.12"
+shellcheck  = "0.12.0"

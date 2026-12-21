@@ -114,7 +114,7 @@ jobs:
           REV=$(grep '^ARG IMAGE_REVISION=' images/taskflow-caddy-coraza/Dockerfile | cut -d= -f2 | tr -d ' "')
 
           [[ "$CADDY_VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Cannot read the Caddy version from a digest-pinned 'FROM caddy:<version>-builder-alpine@sha256:... AS builder' line: '$CADDY_VER'" >&2; exit 1; }
-          head -n 1 images/taskflow-caddy-coraza/Dockerfile | grep -Eq '^# syntax=docker/dockerfile:[0-9.]+@sha256:[0-9a-f]{64}$' \
+          grep -Eq '^# syntax=docker/dockerfile:[0-9.]+@sha256:[0-9a-f]{64}$' <<< "$(head -n 1 images/taskflow-caddy-coraza/Dockerfile)" \
             || { echo "The '# syntax=' line must pin docker/dockerfile by tag and digest" >&2; exit 1; }
           [[ "$CORAZA_VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid Coraza version: $CORAZA_VER" >&2; exit 1; }
           [[ "$REV" =~ ^r[0-9]+$ ]] || { echo "Invalid image revision: $REV" >&2; exit 1; }
