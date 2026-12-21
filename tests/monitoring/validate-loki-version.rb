@@ -5,6 +5,7 @@ require "date"
 require "net/http"
 require "uri"
 require_relative "chart_source"
+require_relative "oci_chart"
 
 module LokiVersionValidation
   def self.get(url, local: false, redirects: 3)
@@ -40,9 +41,8 @@ module LokiVersionValidation
 
     pin = ChartSource.pin(release, repositories_path)
     if pin.kind == :oci
-      # The chart's appVersion at the pinned digest (the OCI registry client lives there).
-      require_relative "validate-dashboard-versions"
-      return DashboardVersionValidation.oci_spec_pin(pin.url, pin.version, pin.digest, repositories_path).fetch(:app)
+      # The chart's appVersion at the pinned digest.
+      return OciChart.pin(pin.url, pin.version, pin.digest, repositories_path).fetch(:app)
     end
 
     index_url = URI.join("#{pin.url.delete_suffix('/')}/", "index.yaml").to_s

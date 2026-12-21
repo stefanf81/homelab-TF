@@ -150,7 +150,7 @@ class DashboardVersionValidationTest < Minitest::Test
       else flunk "unexpected request #{url}"
       end
     end
-    with_method_stub(V, :request, stub) do
+    with_method_stub(OciChart, :request, stub) do
       metadata = V.oci_chart_metadata("oci://ghcr.io/kyverno/charts/kyverno", manifest_digest, manifest_digest)
       assert_equal "v1.20.0", metadata["appVersion"]
       error = assert_raises(RuntimeError) do
