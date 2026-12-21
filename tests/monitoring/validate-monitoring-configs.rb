@@ -4,6 +4,7 @@
 require "yaml"
 require "tempfile"
 require "open3"
+require_relative "chart_source"
 
 ROOT = File.expand_path("../..", __dir__)
 
@@ -11,23 +12,9 @@ def assert(condition, message)
   raise message unless condition
 end
 
-def render(release_path, repository_path)
-  release = YAML.load_file(File.join(ROOT, release_path))
-  chart = release.fetch("spec").fetch("chart").fetch("spec")
-  repos = YAML.load_stream(File.read(File.join(ROOT, repository_path))).compact
-  repository = repos.find { |r| r.dig("metadata", "name") == chart.dig("sourceRef", "name") }
-  raise "repository not found for #{release_path}" unless repository
-  Tempfile.create(["monitoring-values-", ".yaml"]) do |values|
-    values.write(release.fetch("spec").fetch("values").to_yaml)
-    values.flush
-    output, error, status = Open3.capture3(
-      "helm", "template", release.dig("metadata", "name"), chart.fetch("chart"),
-      "--repo", repository.dig("spec", "url"), "--version", chart.fetch("version"),
-      "--namespace", release.dig("metadata", "namespace"), "--values", values.path
-    )
-    raise "Helm render failed for #{release_path}: #{error}" unless status.success?
-    [release, YAML.load_stream(output).compact]
-  end
+# The release's chart, from its HelmRepository or OCIRepository (chart_source.rb).
+def render(release_path, sources_path)
+  ChartSource.render(File.join(ROOT, release_path), File.join(ROOT, sources_path))
 end
 
 def resource(documents, kind, name)

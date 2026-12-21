@@ -4,6 +4,7 @@ require "yaml"
 require "date"
 require "net/http"
 require "uri"
+require_relative "chart_source"
 
 module LokiVersionValidation
   def self.get(url, local: false, redirects: 3)
@@ -37,20 +38,16 @@ module LokiVersionValidation
     tag = release.dig("spec", "values", "loki", "image", "tag")
     return tag.delete_prefix("v") if tag.is_a?(String) && !tag.empty?
 
-    chart = release.fetch("spec").fetch("chart").fetch("spec")
-    source = chart.fetch("sourceRef")
-    raise "Loki chart must use an HTTP HelmRepository" unless source["kind"] == "HelmRepository"
-    namespace = source["namespace"] || release.dig("metadata", "namespace")
-    repository = YAML.load_stream(File.read(repositories_path)).compact.find do |document|
-      document["kind"] == "HelmRepository" && document.dig("metadata", "name") == source["name"] &&
-        document.dig("metadata", "namespace") == namespace
+    pin = ChartSource.pin(release, repositories_path)
+    if pin.kind == :oci
+      # The chart's appVersion at the pinned digest (the OCI registry client lives there).
+      require_relative "validate-dashboard-versions"
+      return DashboardVersionValidation.oci_spec_pin(pin.url, pin.version, pin.digest, repositories_path).fetch(:app)
     end
-    raise "HelmRepository #{namespace}/#{source['name']} not found" unless repository
-    url = repository.fetch("spec").fetch("url")
-    raise "Loki repository must use HTTP(S)" unless %w[http https].include?(URI(url).scheme)
-    index_url = URI.join("#{url.delete_suffix('/')}/", "index.yaml").to_s
+
+    index_url = URI.join("#{pin.url.delete_suffix('/')}/", "index.yaml").to_s
     index = YAML.safe_load(get(index_url), permitted_classes: [Date, Time])
-    app_version(index, chart.fetch("chart"), chart.fetch("version"))
+    app_version(index, pin.chart, pin.version)
   end
 
   def self.check_runtime(url, expected, allow_mismatch: false)

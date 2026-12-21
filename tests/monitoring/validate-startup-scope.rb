@@ -8,6 +8,7 @@ require "ipaddr"
 require "tempfile"
 require "open3"
 require "fileutils"
+require_relative "chart_source"
 
 ROOT = File.expand_path("../..", __dir__)
 
@@ -19,22 +20,9 @@ def documents(path)
   YAML.load_stream(File.read(File.join(ROOT, path))).compact
 end
 
-def render(release_path, repository_path)
-  release = documents(release_path).first
-  chart = release.fetch("spec").fetch("chart").fetch("spec")
-  repo = documents(repository_path).find { |r| r.dig("metadata", "name") == chart.dig("sourceRef", "name") }
-  raise "missing repository for #{release_path}" unless repo
-  Tempfile.create(["startup-scope-values-", ".yaml"]) do |values|
-    values.write(release.fetch("spec").fetch("values").to_yaml)
-    values.flush
-    output, error, status = Open3.capture3(
-      "helm", "template", release.dig("metadata", "name"), chart.fetch("chart"),
-      "--repo", repo.dig("spec", "url"), "--version", chart.fetch("version"),
-      "--namespace", release.dig("metadata", "namespace"), "--values", values.path
-    )
-    raise "Helm render failed: #{error}" unless status.success?
-    [release, YAML.load_stream(output).compact]
-  end
+# The release's chart, from its HelmRepository or OCIRepository (chart_source.rb).
+def render(release_path, sources_path)
+  ChartSource.render(File.join(ROOT, release_path), File.join(ROOT, sources_path))
 end
 
 def resource(docs, kind, name)

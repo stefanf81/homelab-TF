@@ -34,26 +34,15 @@ def resolve_vm_image():
     if "VM_IMAGE" in os.environ:
         return os.environ["VM_IMAGE"]
     script = """
-      require "yaml"
-      require "open3"
-      require "tempfile"
-      rel = YAML.load_file(ARGV[0])
-      chart = rel.dig("spec", "chart", "spec")
-      repo = YAML.load_stream(File.read(ARGV[1])).compact.find { |r| r.dig("metadata", "name") == chart.dig("sourceRef", "name") }
-      Tempfile.create(["vm-values-", ".yaml"]) do |vf|
-        vf.write((rel.dig("spec", "values") || {}).to_yaml)
-        vf.flush
-        out, err, st = Open3.capture3("helm", "template", rel.dig("metadata", "name"), chart.fetch("chart"), "--repo", repo.dig("spec", "url"), "--version", chart.fetch("version"), "--namespace", "monitoring", "-f", vf.path)
-        abort "helm template vm stack failed: #{err}" unless st.success?
-        vm = YAML.load_stream(out).compact.find { |d| d["kind"] == "VMSingle" }
-        img = vm.dig("spec", "image") || {}
-        repo_name = img["repository"] || "victoriametrics/victoria-metrics"
-        tag = img.fetch("tag")
-        print "#{repo_name}:#{tag}"
-      end
+      _, docs = ChartSource.render(ARGV[0], ARGV[1], namespace: "monitoring")
+      vm = docs.find { |d| d["kind"] == "VMSingle" }
+      img = vm.dig("spec", "image") || {}
+      repo_name = img["repository"] || "victoriametrics/victoria-metrics"
+      tag = img.fetch("tag")
+      print "#{repo_name}:#{tag}"
     """
     return subprocess.check_output(
-        ["ruby", "-e", script,
+        ["ruby", "-r", str(Path(__file__).resolve().parent / "chart_source.rb"), "-e", script,
          str(ROOT / "gitops/monitoring/platform/release.yaml"),
          str(ROOT / "gitops/monitoring/platform/repository.yaml")],
         text=True,

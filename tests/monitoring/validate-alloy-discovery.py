@@ -88,14 +88,15 @@ def main():
     for dep in ("trivy-operator", "policy-reporter", "hubble-ui", "reloader", "renovate"):
         assert dep in deps, f"{dep} Kustomization must run before its Alloy Role is rendered"
 
-    repo_docs = yaml_docs((ROOT / "gitops/monitoring/logging/repositories.yaml").read_text())
-    chart = release["spec"]["chart"]["spec"]
-    repo = next(r for r in repo_docs if r["metadata"]["name"] == chart["sourceRef"]["name"])
+    # Chart arguments from the release's HelmRepository or OCIRepository (chart_source.rb).
+    chart_args = json.loads(run("ruby", str(Path(__file__).resolve().parent / "chart_source.rb"), "helm-args",
+                                str(ROOT / "gitops/monitoring/logging/alloy-release.yaml"),
+                                str(ROOT / "gitops/monitoring/logging/repositories.yaml"), "alloy"))
     with tempfile.TemporaryDirectory(prefix="alloy-discovery-") as tmp:
         tmp = Path(tmp)
         (tmp / "values.json").write_text(json.dumps(values))
-        rendered = yaml_docs(run("helm", "template", "alloy", chart["chart"], "--repo", repo["spec"]["url"],
-                                 "--version", chart["version"], "--namespace", "monitoring", "-f", str(tmp / "values.json")))
+        rendered = yaml_docs(run("helm", "template", "alloy", *chart_args,
+                                 "--namespace", "monitoring", "-f", str(tmp / "values.json")))
         alloy_deploy = next(r for r in rendered if r["kind"] == "Deployment" and r["metadata"]["name"] == "alloy")
         alloy_container_spec = next(c for c in alloy_deploy["spec"]["template"]["spec"]["containers"] if c["name"] == "alloy")
         image = IMAGE or alloy_container_spec["image"]

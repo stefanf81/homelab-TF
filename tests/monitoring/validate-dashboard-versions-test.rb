@@ -181,6 +181,63 @@ class DashboardVersionValidationTest < Minitest::Test
     end
   end
 
+  def chart_ref_release
+    YAML.dump("apiVersion" => "helm.toolkit.fluxcd.io/v2", "kind" => "HelmRelease",
+              "metadata" => { "name" => "loki", "namespace" => "monitoring" },
+              "spec" => { "chartRef" => { "kind" => "OCIRepository", "name" => "loki" } })
+  end
+
+  def loki_oci_repositories
+    YAML.dump_stream(
+      { "kind" => "OCIRepository", "metadata" => { "name" => "alloy", "namespace" => "monitoring" },
+        "spec" => { "url" => "oci://ghcr.io/grafana/helm-charts/alloy", "ref" => { "tag" => "1.17.0" } } },
+      { "kind" => "OCIRepository", "metadata" => { "name" => "loki", "namespace" => "monitoring" },
+        "spec" => { "url" => "oci://ghcr.io/grafana-community/helm-charts/loki",
+                    "ref" => { "tag" => "22.1.0", "digest" => "sha256:#{'b' * 64}" } } }
+    )
+  end
+
+  def test_helm_pin_follows_a_chart_ref_to_the_oci_digest
+    with_docs("release.yaml" => chart_ref_release, "repositories.yaml" => loki_oci_repositories) do |root|
+      calls = []
+      stub = lambda do |url, reference, digest|
+        calls << [url, reference, digest]
+        { "version" => "22.1.0", "appVersion" => "3.7.11" }
+      end
+      with_method_stub(V, :oci_chart_metadata, stub) do
+        assert_equal({ chart: "22.1.0", app: "3.7.11" },
+                     V.helm_pin(File.join(root, "release.yaml"), File.join(root, "repositories.yaml")))
+      end
+      # The named OCIRepository (not the first one in the file), fetched at its digest.
+      assert_equal [["oci://ghcr.io/grafana-community/helm-charts/loki", "sha256:#{'b' * 64}", "sha256:#{'b' * 64}"]], calls
+    end
+  end
+
+  def test_chart_source_helm_args_for_both_source_kinds
+    with_docs("release.yaml" => chart_ref_release, "repositories.yaml" => loki_oci_repositories) do |root|
+      pin = ChartSource.pin(ChartSource.release(File.join(root, "release.yaml")), File.join(root, "repositories.yaml"))
+      assert_equal ["oci://ghcr.io/grafana-community/helm-charts/loki", "--version", "22.1.0"], ChartSource.helm_args(pin)
+    end
+    release = YAML.dump("kind" => "HelmRelease", "metadata" => { "name" => "alloy", "namespace" => "monitoring" },
+                        "spec" => { "chart" => { "spec" => { "chart" => "alloy", "version" => "1.16.0",
+                                                             "sourceRef" => { "kind" => "HelmRepository", "name" => "grafana" } } } })
+    repositories = YAML.dump("kind" => "HelmRepository", "metadata" => { "name" => "grafana", "namespace" => "monitoring" },
+                             "spec" => { "url" => "https://grafana.github.io/helm-charts" })
+    with_docs("release.yaml" => release, "repositories.yaml" => repositories) do |root|
+      pin = ChartSource.pin(ChartSource.release(File.join(root, "release.yaml")), File.join(root, "repositories.yaml"))
+      assert_equal ["alloy", "--repo", "https://grafana.github.io/helm-charts", "--version", "1.16.0"], ChartSource.helm_args(pin)
+    end
+  end
+
+  def test_chart_source_rejects_a_missing_source
+    with_docs("release.yaml" => chart_ref_release, "repositories.yaml" => "") do |root|
+      error = assert_raises(RuntimeError) do
+        ChartSource.pin(ChartSource.release(File.join(root, "release.yaml")), File.join(root, "repositories.yaml"))
+      end
+      assert_includes error.message, "OCIRepository monitoring/loki not found"
+    end
+  end
+
   def test_run_reports_every_failure_together
     with_docs("docs/SOURCE.md" => "Kyverno v1.19.2 and VictoriaMetrics v1.155.0 (stack chart 0.97.0)\n") do |root|
       with_method_stub(V, :deployed, ->(_root, component) { DEPLOYED.fetch(component[:name]) }) do

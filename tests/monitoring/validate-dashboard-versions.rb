@@ -9,8 +9,9 @@
 # automerges patch updates, while minor and major updates stay manual and are the
 # ones that remove or rename metrics (Kyverno 1.20 dropped kyverno_policy_results).
 #
-# Deployed versions are resolved from the Git pins: chart `appVersion` from the
-# HelmRepository index, or from the OCI chart's config blob at the pinned digest.
+# Deployed versions are resolved from the Git pins (chart_source.rb): chart
+# `appVersion` from the HelmRepository index, or from the OCI chart's config blob at
+# the pinned digest (OCIRepository, also through a HelmRelease's chartRef).
 # Needs network access to those registries; no Kubernetes access.
 require "date"
 require "digest"
@@ -19,6 +20,7 @@ require "net/http"
 require "uri"
 require "yaml"
 require_relative "validate-loki-version"
+require_relative "chart_source"
 
 module DashboardVersionValidation
   NUMBER = /v?(?<version>\d+\.\d+(?:\.\d+)?)(?![\d.]*\d)/
@@ -139,25 +141,14 @@ module DashboardVersionValidation
     end
   end
 
+  # A HelmRelease's chart from its HelmRepository (index) or OCIRepository (chartRef).
   def self.helm_pin(release_path, repositories_path)
-    releases = documents(release_path).select { |document| document["kind"] == "HelmRelease" }
-    raise "expected one HelmRelease in #{release_path}" unless releases.length == 1
-    release = releases.first
-    chart = release.dig("spec", "chart", "spec") or raise "#{release_path}: HelmRelease has no spec.chart.spec"
-    source = chart.fetch("sourceRef")
-    raise "#{release_path}: chart source must be a HelmRepository" unless source["kind"] == "HelmRepository"
-    namespace = source["namespace"] || release.dig("metadata", "namespace")
-    repository = documents(repositories_path).find do |document|
-      document["kind"] == "HelmRepository" && document.dig("metadata", "name") == source["name"] &&
-        (document.dig("metadata", "namespace") || namespace) == namespace
-    end
-    raise "HelmRepository #{namespace}/#{source['name']} not found in #{repositories_path}" unless repository
-    url = repository.dig("spec", "url")
-    raise "#{repositories_path}: HelmRepository #{source['name']} must use HTTP(S)" unless %w[http https].include?(URI(url).scheme)
-    index = YAML.safe_load(LokiVersionValidation.get(URI.join("#{url.delete_suffix('/')}/", "index.yaml").to_s),
+    pin = ChartSource.pin(ChartSource.release(release_path), repositories_path)
+    return oci_spec_pin(pin.url, pin.version, pin.digest, repositories_path) if pin.kind == :oci
+
+    index = YAML.safe_load(LokiVersionValidation.get(URI.join("#{pin.url.delete_suffix('/')}/", "index.yaml").to_s),
                            permitted_classes: [Date, Time])
-    version = chart.fetch("version").to_s
-    { chart: version.delete_prefix("v"), app: LokiVersionValidation.app_version(index, chart.fetch("chart"), version) }
+    { chart: pin.version.delete_prefix("v"), app: LokiVersionValidation.app_version(index, pin.chart, pin.version) }
   end
 
   def self.oci_pin(path)
@@ -165,8 +156,11 @@ module DashboardVersionValidation
     raise "expected one OCIRepository in #{path}" unless repositories.length == 1
     spec = repositories.first.fetch("spec")
     tag = spec.dig("ref", "tag") or raise "#{path}: OCIRepository has no ref.tag"
-    digest = spec.dig("ref", "digest")
-    metadata = oci_chart_metadata(spec.fetch("url"), digest || tag, digest)
+    oci_spec_pin(spec.fetch("url"), tag, spec.dig("ref", "digest"), path)
+  end
+
+  def self.oci_spec_pin(url, tag, digest, path)
+    metadata = oci_chart_metadata(url, digest || tag, digest)
     app = metadata["appVersion"]
     raise "#{path}: chart metadata has no appVersion" unless app.is_a?(String) && !app.strip.empty?
     if metadata["version"].to_s.delete_prefix("v") != tag.to_s.delete_prefix("v")
