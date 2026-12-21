@@ -236,11 +236,11 @@ VictoriaMetrics TSDB ──▶ 8Gi Proxmox CSI PVC
 |----------|-------|
 | Image | `ghcr.io/stefanf81/taskflow-backend:latest` (digest-pinned by Flux) |
 | Replicas | 1 |
-| JVM Heap | Up to 1 GiB, grown on demand and uncommitted when idle — owned by the deployment's `JAVA_TOOL_OPTIONS` via `-XX:MaxRAMPercentage=50.0 -XX:G1PeriodicGCInterval=300000` at the 2 GiB limit |
+| JVM Heap | Up to 640 MiB, grown on demand and uncommitted when idle — owned by the deployment's `JAVA_TOOL_OPTIONS` via `-XX:MaxRAMPercentage=50.0 -XX:G1PeriodicGCInterval=300000` at the 1280Mi limit (sized by taskflow-enterprise BENCHMARKS.md §98) |
 | GC | G1 with StringDedup, periodic concurrent cycles (5 min idle), ExplicitGCInvokesConcurrent |
 | Base OS / runtime | Ubuntu 26.04 LTS (Java 25 AOT cache via `-XX:AOTCache`); `MALLOC_ARENA_MAX=2` caps glibc arenas (BENCHMARKS.md §51) |
 | OOM Policy | `-XX:+ExitOnOutOfMemoryError` + `-XX:+HeapDumpOnOutOfMemoryError` (`/var/log/taskflow`) |
-| Resources | CPU: 500m request, no limit; Memory: 1Gi request / 2Gi limit (Burstable QoS) |
+| Resources | CPU: 500m request, no limit; Memory: 768Mi request / 1280Mi limit (Burstable QoS; 1Gi / 2Gi until 2026-12-21) |
 | SecurityContext | `hostUsers: false`, `readOnlyRootFilesystem: true`, `runAsNonRoot` UID/GID 10001, drop ALL capabilities |
 | Init Container | `alpine:3.24.4` — waits for DB (port 5432) + Redis (port 6379) via nc |
 | Probes | Startup: `/actuator/health/liveness`, Liveness: same, Readiness: `/actuator/health/readiness` |

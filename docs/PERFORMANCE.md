@@ -23,14 +23,18 @@ env:
       -Xlog:gc*:file=/var/log/taskflow/gc.log:time,uptime,level,tags:filecount=5,filesize=10m
       -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/var/log/taskflow
 resources:
-  requests: { cpu: "500m", memory: "1Gi" }
-  limits:   { memory: "2Gi" }   # Burstable; deliberately no CPU limit
+  requests: { cpu: "500m", memory: "768Mi" }
+  limits:   { memory: "1280Mi" }   # Burstable; deliberately no CPU limit
 ```
 
 - **The deployment owns JVM sizing.** The image must not add competing sizing flags: an
   earlier image's `MaxRAMPercentage`/`MaxDirectMemorySize` silently overrode the deployment's
   values. Contract: `BACKEND_INTEGRATION_CONTEXT.md`.
-- **50 % heap** (1 GiB at the 2 GiB limit). 75 % would leave too little for Netty/Lettuce
+- **50 % heap** (640 MiB at the 1280Mi limit; 1 GiB at 2Gi until 2026-12-21). Sized by the
+  mixed load test in taskflow-enterprise BENCHMARKS.md §98: up to 2,150 req/s, heap used
+  peaked at 147-168 MiB and the live set after GC at <=146 MiB whatever the maximum heap,
+  512 MiB and 1 GiB heaps performed identically, and RSS stayed at 480-540 MiB (~370 MiB
+  off-heap). 75 % would leave too little for Netty/Lettuce
   direct buffers, metaspace and ~200 thread stacks and risk a cgroup OOM kill. Direct memory
   and metaspace are capped; other native allocations are not, so an OOM is still possible
   under real load.
@@ -39,7 +43,7 @@ resources:
   sat at ~1.15 GiB around the clock while the heap peak is ~221Mi. Without them the initial
   heap is 1/64 of the limit (32 MiB) and grows as needed; `G1PeriodicGCInterval=300000` runs
   a concurrent cycle after 5 idle minutes and uncommits what a burst grew (JEP 346). The
-  1 GiB maximum and 2Gi limit are unchanged, so the ceiling for load is the same. Cost: more
+  maximum and limit were unchanged by that step (they shrank later, see above). Cost: more
   GC pauses while booting (taskflow-enterprise BENCHMARKS.md §65: 33 → 54).
 - **`ExplicitGCInvokesConcurrent`, not `DisableExplicitGC`** (taskflow-enterprise
   BENCHMARKS.md §97): the JDK calls `System.gc()` to free unreachable direct buffers at
@@ -189,7 +193,7 @@ not changed.
 
 | Workload | Request | Evidence |
 |---|---|---|
-| Backend | 1Gi (was 1536Mi, 2048Mi before 2026-11-03) | Working-set peak ~588Mi; summed JVM heap peak ~221Mi; cgroup peak since start ~938Mi. 1536Mi covered the pre-touched heap, removed 2026-12-19 (§1) |
+| Backend | 768Mi, limit 1280Mi (1Gi / 2Gi until 2026-12-21; 1536Mi before 2026-12-19, 2048Mi before 2026-11-03) | Working-set peak ~588Mi; summed JVM heap peak ~221Mi; cgroup peak since start ~938Mi. 1536Mi covered the pre-touched heap, removed 2026-12-19 (§1). Load test (taskflow-enterprise BENCHMARKS.md §98): RSS 480-540 MiB at up to 2,150 req/s |
 | Grafana | 384Mi (was 256Mi) | Working-set peak ~489Mi on 13.3; limit 768Mi (1Gi until 2026-12-19) with `goMemLimit.factor: 0.8` (614MiB); dashboards sidecar 112Mi request / 160Mi limit (128Mi / 256Mi before) against a 96Mi peak |
 | VMSingle | 768Mi (was 512Mi) | p95 ~791Mi; peak ~897Mi |
 | Cilium agent | 384Mi (was 256Mi) | p95 ~428Mi; peak ~548Mi |
