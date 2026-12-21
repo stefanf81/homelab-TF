@@ -125,7 +125,7 @@ invalidates its allocatable memory and leads to OOM kills.
 
 ### 3.1 In Terraform (new nodes)
 
-`modules/proxmox/main.tf` carries items 2, 4 and 8–15, and the kubelet memory eviction
+`modules/proxmox/templates/cloud-init.yaml.tftpl` carries items 2, 4 and 8–15, and the kubelet memory eviction
 thresholds, `disable-helm-controller`, the API audit log and `disabled-metrics` of §3.7. The cloud-init snippet
 is in `ignore_changes` (`reports/REMEDIATION_PLAN_2026-10.md` REL-00), so it only
 reaches newly built nodes. The running node needs §3.2, the NIC change needs §3.3, and the
@@ -366,10 +366,10 @@ recovery when many images must be pulled.
 
 ### 3.7 Memory and inode eviction, helm controller, API audit log, `disabled-metrics`, `fs.file-max` (one k3s restart)
 
-All five are in `modules/proxmox/main.tf` for new nodes. API audit logging and the
+All five are in `modules/proxmox/templates/cloud-init.yaml.tftpl` for new nodes. API audit logging and the
 metric exclusions were verified on the running node on 2026-12-18. Apply any remaining
 settings in one k3s restart (~30–90 s without the API, pods keep running). Use
-`modules/proxmox/main.tf` as the source for the settings below.
+`modules/proxmox/templates/cloud-init.yaml.tftpl` as the source for the settings below.
 
 `disabled-metrics` (OBS-02) turns off nine apiserver histograms that nothing reads. k3s
 serves a single metrics registry on both the apiserver (`:6443/metrics`) and the kubelet
@@ -405,7 +405,7 @@ backend surge pod (1536 Mi) must still fit, otherwise lower a request first.
 **Apply.**
 
 ```bash
-# 1. kubelet drop-in: content of 50-eviction.conf from modules/proxmox/main.tf
+# 1. kubelet drop-in: content of 50-eviction.conf from modules/proxmox/templates/cloud-init.yaml.tftpl
 sudo tee /var/lib/rancher/k3s/agent/etc/kubelet.conf.d/50-eviction.conf <<'EOF'
 apiVersion: kubelet.config.k8s.io/v1beta1
 kind: KubeletConfiguration
@@ -420,7 +420,7 @@ evictionSoftGracePeriod:
 evictionMaxPodGracePeriod: 60
 EOF
 
-# 2. audit policy: content of audit-policy.yaml from modules/proxmox/main.tf
+# 2. audit policy: content of audit-policy.yaml from modules/proxmox/templates/cloud-init.yaml.tftpl
 sudoedit /etc/rancher/k3s/audit-policy.yaml && sudo chmod 600 /etc/rancher/k3s/audit-policy.yaml
 sudo python3 -c 'import yaml,sys; p=yaml.safe_load(open(sys.argv[1])); assert p["kind"]=="Policy" and p["rules"]; print(len(p["rules"]), "rules")' /etc/rancher/k3s/audit-policy.yaml
 
@@ -484,7 +484,7 @@ inode threshold is);
 an `audit.log` that grows; `0` for the HelmChart count (k3s no longer starts those controllers). Look at the audit
 log's size after a day (`ls -lh`): the top lines of the `uniq -c` output show who writes
 most, and a noisy, uninteresting writer gets a `level: None` rule in the policy (in
-`modules/proxmox/main.tf` first, then on the node).
+`modules/proxmox/templates/cloud-init.yaml.tftpl` first, then on the node).
 For `disabled-metrics`: a body of about 5.5 MB, `0` lines for the nine disabled families,
 and the SLI histogram still present (non-zero). The flag is only applied to metrics
 registered after the API server reads its flags. If any of the nine families still shows

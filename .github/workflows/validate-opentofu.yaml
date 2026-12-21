@@ -1,7 +1,7 @@
 name: Validate OpenTofu
 
-# fmt, validate and tflint for the OpenTofu root and modules (no backend, no
-# credentials). Split from validate-gitops.yaml so it runs only when the OpenTofu
+# fmt, validate, tofu test and tflint for the OpenTofu root and modules (no backend,
+# no credentials). Split from validate-gitops.yaml so it runs only when the OpenTofu
 # code or its tool pins change. Also runs scripts/check-tool-versions.sh: it reads
 # the k3s_version default from variables.tf, and validate-gitops.yaml (the other
 # place that runs it) does not trigger on *.tf.
@@ -13,6 +13,7 @@ on:
     paths:
       - '*.tf'
       - 'modules/**'
+      - 'tests/**'
       - '.terraform.lock.hcl'
       - '.tflint.hcl'
       - 'mise.toml'
@@ -25,6 +26,7 @@ on:
     paths:
       - '*.tf'
       - 'modules/**'
+      - 'tests/**'
       - '.terraform.lock.hcl'
       - '.tflint.hcl'
       - 'mise.toml'
@@ -41,7 +43,7 @@ permissions:
 
 jobs:
   opentofu:
-    name: OpenTofu fmt, validate and tflint
+    name: OpenTofu fmt, validate, test and tflint
     runs-on: ubuntu-26.04
     timeout-minutes: 10
 
@@ -68,6 +70,14 @@ jobs:
         run: |
           tofu init -backend=false -input=false
           tofu validate
+
+      # Plan-only tests against a mocked Proxmox provider (tests/, modules/*/tests/):
+      # input validation and the rendered cloud-init snippet. Nothing is created.
+      - name: Test
+        run: |
+          tofu test
+          tofu -chdir=modules/proxmox init -backend=false -input=false
+          tofu -chdir=modules/proxmox test
 
       - name: Set up tflint
         uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2

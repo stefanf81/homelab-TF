@@ -15,14 +15,15 @@ Before starting bring-up from scratch, ensure the following CLI tools are instal
 
 `mise install` (see `mise.toml`) installs pinned versions of OpenTofu, kubectl, Kustomize, Helm, kubeconform, tflint, Flux, SOPS and age; `make lint` (tflint) and `make validate-gitops` (render and schema-check every Flux path) run the same checks as the matching CI steps.
 
-You also need access to a **Proxmox VE 9.x** host (8.x is end of life) with an API token (with VM creation, Datastore, and Network privileges) and SSH agent access (`root@<proxmox>`) for cloud-init snippet uploads (`providers.tf`).
+You also need access to a **Proxmox VE 9.x** host (8.x is end of life) with an API token (with VM creation, Datastore, and Network privileges) and SSH agent access (`root@<proxmox>`) for cloud-init snippet uploads (`providers.tf`; version pins in `versions.tf`).
 
 ---
 
 ## 📁 Repository Layout
 
-- `modules/proxmox` – Provisions the pinned Ubuntu 26.04 VM; cloud-init installs the configured `k3s_version` at boot (no SSH provisioning; the only SSH use is the one-shot kubeconfig fetch in `modules/k3s-kubeconfig`).
+- `modules/proxmox` – Provisions the pinned Ubuntu 26.04 VM; cloud-init (`templates/cloud-init.yaml.tftpl`) installs the configured `k3s_version` at boot (no SSH provisioning; the only SSH use is the one-shot kubeconfig fetch in `modules/k3s-kubeconfig`).
 - `modules/k3s-kubeconfig` – SSHs into the node once cloud-init finishes, fetches `/etc/rancher/k3s/k3s.yaml`, and writes a local `kubeconfig.yaml`.
+- `tests/`, `modules/proxmox/tests/` – `tofu test` suites (plan-only, mocked Proxmox provider).
 - `gitops/` – Declarative Flux v2 manifests:
   - `gitops/infrastructure/controllers` – Gateway API CRDs (`v1.6.3`), Cilium v1.20.5, cert-manager, CoreDNS, Proxmox CSI, Kyverno, Falco, Trivy Operator, Reloader, Flux Operator.
   - `gitops/infrastructure/configs` – Cilium LB IP pool (`192.168.50.200-250`) and L2 announcement policy, `GatewayClass`, Let's Encrypt ClusterIssuers, `PriorityClass/taskflow-critical`, Hubble pod-network isolation, and the AbuseIPDB ingress deny policy.
@@ -80,7 +81,7 @@ make kubeconfig  # Waits for k3s boot to finish and fetches kubeconfig.yaml
 
 Export `KUBECONFIG` for the session:
 ```bash
-export KUBECONFIG=$PWD/kubeconfig.yaml
+export KUBECONFIG="$(tofu output -raw kubeconfig_path)"
 kubectl get nodes
 ```
 
@@ -124,6 +125,7 @@ make apply        # VM + kubeconfig fetch in one plan
 make bootstrap-foundation  # Pre-Flux foundation (see gitops/FLUX_BOOTSTRAP.md §2)
 make fmt          # Fail on formatting drift (`tofu fmt -recursive` fixes it)
 make validate     # Static validation of the root and child modules (after `make init`)
+make test         # tofu test: input validation and rendered cloud-init (mocked provider, no credentials)
 make lint         # tflint
 make validate-gitops  # Render and schema-check every path Flux reconciles
 make cache        # Show the provider cache size

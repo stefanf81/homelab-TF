@@ -37,6 +37,7 @@ Their open/done statements are frozen at their date: current status is in
 | `reports/CLUSTER_AUDIT_2026-10.md` | October 2026 platform audit against five community homelab repos |
 | `reports/REMEDIATION_PLAN_2026-10.md` | Issue-by-issue options, configuration, verification and rollback for the audit (the REL/SEC/PERF IDs) |
 | `reports/PERF_DEEP_DIVE_2026-10.md` | Measurements and design behind PERF-02/03/04 |
+| `reports/STRUCTURE_REVIEW_2026-12.md` | Repository layout and OpenTofu conventions vs. the Flux reference layouts and home-ops repos; what was changed, what is recommended |
 | `reports/CILIUM_REVIEW_2026-10.md` | Cilium settings vs. the Cilium 1.20 tuning guide and home-operations repos |
 | `reports/NETWORK_REVIEW_2026-10.md` | Edge-to-pod network settings (timeouts per hop, CoreDNS, node sysctls) |
 

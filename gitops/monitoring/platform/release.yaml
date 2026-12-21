@@ -181,7 +181,7 @@ spec:
     # were added 2026-12-14 after checking all 31 dashboards and 243 rules. The
     # endpoint list replaces the chart default, so it is repeated in full.
     # K3s `disabled-metrics` turns off nine of these families at the source
-    # (modules/proxmox/main.tf, NODE_HOST_TUNING.md §3.7). Keep the scrape filter
+    # (modules/proxmox/templates/cloud-init.yaml.tftpl, NODE_HOST_TUNING.md §3.7). Keep the scrape filter
     # for the other three and for nodes that do not have the flag.
     kubeApiServer:
       vmScrape:

@@ -1,5 +1,5 @@
 # Recipes are POSIX sh only; the default shell keeps this portable (no zsh required).
-.PHONY: init plan apply destroy provision kubeconfig bootstrap-foundation all cache cache-clean ensure-cache fmt validate lint validate-gitops
+.PHONY: init plan apply destroy provision kubeconfig bootstrap-foundation all cache cache-clean ensure-cache fmt validate test lint validate-gitops
 
 ROOT := .
 
@@ -32,6 +32,13 @@ fmt:
 # Static validation of the root module and both child modules (needs `make init` first).
 validate: ensure-cache
 	tofu -chdir=$(ROOT) validate
+
+# Plan-only tests against a mocked Proxmox provider: root input validation and the
+# rendered cloud-init snippet (tests/, modules/proxmox/tests/). No credentials needed.
+test: ensure-cache
+	tofu -chdir=$(ROOT) test
+	tofu -chdir=modules/proxmox init -backend=false -input=false
+	tofu -chdir=modules/proxmox test
 
 # Static analysis of the OpenTofu code (config in .tflint.hcl; needs tflint installed).
 lint:
