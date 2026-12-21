@@ -131,10 +131,11 @@ spec:
           cpu: 100m
           # With both embedded results caches warm (PERF-14, measured 2026-12-14
           # over 14d): working-set p95 147Mi, peak 463Mi (2026-12-13), RSS peak
-          # 390Mi. The request covers the p95 plus the warm caches' share, not
-          # the query peak. Re-measure with:
+          # 390Mi. The request covers the p95 (warm caches included), not the
+          # query peak: 160Mi since 2026-12-21 (was 192Mi). Raise it if the p95
+          # moves above it. Re-measure with:
           # max_over_time(container_memory_working_set_bytes{namespace="monitoring",container="loki"}[14d])
-          memory: 192Mi
+          memory: 160Mi
         limits:
           # Memory stays the protective limit. 512Mi left 49Mi above the measured
           # 463Mi peak (90 % of the limit); 640Mi leaves 177Mi. The chart derives
