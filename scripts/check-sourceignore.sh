@@ -3,10 +3,10 @@
 #
 # source-controller archives the repository minus .sourceignore (gitignore syntax),
 # and kustomize-controller builds each Kustomization path from that archive. This
-# copies the tracked files that survive .sourceignore (git's own matcher) into a
-# temporary tree, builds the cluster root and every spec.path in both trees, and
-# fails unless each build is byte-identical. A path whose kustomization.yaml reads
-# an excluded file fails to build in the filtered tree.
+# copies the files that survive .sourceignore (git's own matcher) into a temporary
+# tree, builds the cluster root and every spec.path in both trees, and fails unless
+# each build is byte-identical. A path whose kustomization.yaml reads an excluded
+# file fails to build in the filtered tree.
 #
 # Needs: kubectl (embedded Kustomize) or kustomize.
 set -euo pipefail
@@ -21,14 +21,21 @@ fi
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
+# The files of the next commit: tracked ones plus new files that .gitignore does not
+# exclude, so the check also works before `git add`.
+files="$tmp/files"
 ignored="$tmp/ignored"
-git ls-files -c -i --exclude-from=.sourceignore > "$ignored"
+git ls-files -c -o --exclude-standard > "$files"
+{ git ls-files -c -i --exclude-from=.sourceignore
+  git ls-files -o --exclude-standard -i --exclude-from=.sourceignore
+} > "$ignored"
 kept=0
 while IFS= read -r f; do
+  [ -f "$f" ] || continue   # deleted in the working tree
   mkdir -p "$tmp/artifact/$(dirname "$f")"
   cp "$f" "$tmp/artifact/$f"
   kept=$((kept + 1))
-done < <(git ls-files -c | grep -v -x -F -f "$ignored")
+done < <(grep -v -x -F -f "$ignored" "$files")
 
 paths=()
 while IFS= read -r line; do
@@ -54,5 +61,5 @@ for p in "${paths[@]}"; do
   fi
 done
 
-[ "$fail" -eq 0 ] && echo "OK ${#paths[@]} Flux paths render identically from the artifact ($kept of $(git ls-files -c | wc -l | tr -d ' ') files kept)"
+[ "$fail" -eq 0 ] && echo "OK ${#paths[@]} Flux paths render identically from the artifact ($kept of $(wc -l < "$files" | tr -d ' ') files kept)"
 exit "$fail"
