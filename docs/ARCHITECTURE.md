@@ -266,7 +266,7 @@ VictoriaMetrics TSDB ──▶ 8Gi Proxmox CSI PVC
 | SecurityContext | `readOnlyRootFilesystem: true`, `runAsNonRoot` UID/GID 70 (postgres), drop ALL capabilities, `fsGroup: 70` (`OnRootMismatch`) |
 | Tuning | `shared_buffers=128MB`, `effective_cache_size=256MB`, `work_mem=8MB`, `maintenance_work_mem=64MB`, `autovacuum_work_mem=32MB`, `max_connections=80`, `shared_preload_libraries=pg_stat_statements` (JIT is off by default since PostgreSQL 19) |
 | SSD / WAL tuning | `random_page_cost=1.1`, `effective_io_concurrency=200`, `checkpoint_timeout=15min`, `wal_buffers=16MB`, `wal_compression=lz4`, `max_wal_size=2GB`, `synchronous_commit=on` |
-| Resources | CPU: 250m request, no limit; Memory: 512 MiB (request = limit, Guaranteed QoS; 768 MiB until 2026-12-19) |
+| Resources | CPU: 250m request, no limit; Memory: 512 MiB (request = limit; Burstable QoS, no CPU limit; 768 MiB until 2026-12-19) |
 
 ### 5.5 Redis Deployment (`gitops/apps/taskflow/redis.yaml`)
 | Property | Value |
@@ -375,8 +375,9 @@ basic auth, see the `auth.basic` comment in `gitops/monitoring/platform/release.
 `http://localhost:8428/vmsingle/`.
 
 **Resource budget:** VMSingle `768Mi` req / `1536Mi` limit, vmagent `192Mi`/`512Mi`, Grafana
-`384Mi`/`1Gi` plus two sidecars at `128Mi`/`256Mi`, VM operator `64Mi`/`128Mi`, vmalert
-`32Mi`/`128Mi`, Loki `128Mi`/`512Mi`, Alloy `128Mi`/`512Mi`. VictoriaMetrics keeps **14d**,
+`384Mi`/`768Mi` plus the dashboards sidecar (and the datasources init container) at
+`112Mi`/`160Mi`, VM operator `64Mi`/`128Mi`, vmalert `32Mi`/`128Mi`, Loki `160Mi`/`640Mi`,
+Alloy `128Mi`/`512Mi`. VictoriaMetrics keeps **14d**,
 Loki **30d**; app scrapes run every 30–60s. Node sizing: `docs/PERFORMANCE.md` and
 `docs/NODE_HOST_TUNING.md` (host memory).
 

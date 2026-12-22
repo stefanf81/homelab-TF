@@ -164,9 +164,11 @@ spec:
           resources:
             # No CPU limit: checkpoints, autovacuum and parallel query burst and a CFS
             # quota throttles them even on an idle node; the request guarantees the share
-            # under contention. Memory request == limit: Guaranteed QoS, so the pod is the
-            # last eviction candidate and the kernel OOM killer's last choice on the node
-            # (a Burstable pod with a small request gets a high oom_score_adj).
+            # under contention. Memory request == limit, so usage never exceeds the request
+            # and the kubelet evicts pods that do exceed theirs first. The pod is still
+            # Burstable: Guaranteed QoS also needs CPU request == limit. In a node-wide OOM
+            # the kernel therefore gives it no special protection (oom_score_adj ~958 for
+            # 512Mi on the 12 GiB node; Guaranteed would be -997).
             # 512Mi (was 768Mi, 2026-12-19): the container peaked at 102Mi over 14 days
             # (2026-10-22) and at 140 MiB under a 50-user load test with the 12/12 backend
             # pool (174 MiB with the old 25/25 pool; docs/PERFORMANCE.md §2.4), and it ran at
