@@ -47,6 +47,15 @@ data:
   # Shop time zone for "past booking", today/tomorrow reminder mails, the 90-day
   # booking window and review eligibility. The backend defaults to UTC.
   APP_SHOP_TIME_ZONE: "Europe/Brussels"
+  # TEMPORARY (MAIL-01 in docs/BACKLOG.md): no SMTP is configured, so mail is simulated:
+  # outbox rows are marked SENT and nothing is delivered. Newer images (taskflow-enterprise
+  # #322, ADR-025) refuse to start like that, because customers open their bookings with an
+  # e-mailed code. This turns that check off. Until SMTP is set up, customer accounts cannot
+  # open their bookings unless an admin reads the code (valid 15 minutes) in the Notifications
+  # tab and passes it to the proven owner of the address; guest bookings are not affected.
+  # Remove this line when APP_NOTIFICATION_GATEWAY=smtp is configured
+  # (taskflow-enterprise docs/deployment/notifications.md).
+  APP_REQUIRE_NOTIFICATION_DELIVERY: "false"
   # --- HTTP server tuning (prod) ---------------------------------------------
   # Response compression is left to the image's prod profile (on, 1 KiB floor,
   # JSON/XML/text/html/text/plain); the backend serves no CSS or JavaScript.
