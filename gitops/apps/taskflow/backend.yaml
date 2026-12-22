@@ -249,7 +249,7 @@ spec:
             # throttles the JVM's bursts (JIT, GC, start-up) even on an idle node; the old
             # 2-CPU request reserved a third of the node and left no room for the rolling
             # update's surge pod. Under contention the request guarantees this share.
-            # Memory: reserve 1Gi against a ~588Mi sampled 14d working-set peak and
+            # Memory: reserve 768Mi against a ~588Mi sampled 14d working-set peak and
             # ~938Mi cgroup peak since this container started (reviewed 2026-11-03), both
             # measured before the heap was pre-touched; with pre-touch gone (JAVA_TOOL_OPTIONS
             # above) the pod is back near that working set. 768Mi since 2026-12-21 (1Gi
