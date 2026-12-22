@@ -8,7 +8,7 @@
 # (the WAF and monitoring tests) and go (Go tests; GOTOOLCHAIN fetches the version
 # each go.mod names) come from the system, not from mise.
 [tools]
-opentofu    = "1.13.11"
+opentofu    = "1.13.12"
 kubectl     = "1.37.4"
 kustomize   = "5.8.3"
 helm        = "4.3.3"
