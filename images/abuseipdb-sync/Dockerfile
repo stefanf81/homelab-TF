@@ -7,9 +7,9 @@
 # both together. With the version in an ARG of its own and the digest on the
 # FROM line, Renovate only replaces the digest, and a Go update would leave the
 # old version next to the new image.
-ARG GO_IMAGE=golang:1.27.5-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1
+ARG GO_IMAGE=golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa
 ARG APP_VERSION=0.3.5
-ARG IMAGE_REVISION=r15
+ARG IMAGE_REVISION=r16
 
 FROM ${GO_IMAGE} AS build
 ENV GOTOOLCHAIN=local
