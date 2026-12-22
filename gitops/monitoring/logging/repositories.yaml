@@ -13,8 +13,8 @@ spec:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy
   ref:
-    tag: 22.1.0
-    digest: sha256:1d1d54e4525e85bc0061a0969357b7d3ef76493f74502ebc385a76d43a930546
+    tag: 22.6.0
+    digest: sha256:cbb4a3f84a2b6e8f572858b8af6ad4965d9f3cba852f43f5be030c8a9756a929
   url: oci://ghcr.io/grafana-community/helm-charts/loki
 ---
 apiVersion: source.toolkit.fluxcd.io/v1
