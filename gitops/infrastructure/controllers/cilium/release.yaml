@@ -96,7 +96,7 @@ spec:
       resources:
         requests:
           cpu: 50m
-          memory: 128Mi
+          memory: 96Mi
         limits:
           memory: 512Mi
     # EDT/fq pacing plus BBR congestion control. The agent applies the sysctls in the

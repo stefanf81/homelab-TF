@@ -49,7 +49,7 @@ spec:
       initContainers:
         # Tag + digest pin: Renovate bumps both together.
         - name: wait-for-db
-          image: alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+          image: alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
           securityContext:
             readOnlyRootFilesystem: true
             allowPrivilegeEscalation: false
@@ -75,7 +75,7 @@ spec:
           # digestReflectionPolicy: Always). The marker below makes Flux rewrite this
           # line to repo:latest@sha256:<digest> whenever a new :latest is pushed,
           # committing the exact digest to Git -> auditable, automatic rollout.
-          image: ghcr.io/stefanf81/taskflow-backend:latest@sha256:5a4c5cffe6c9513675afbd4846d5ae7761298b5aeca3a359c262e47788741b04 # {"$imagepolicy": "flux-system:taskflow-backend"}
+          image: ghcr.io/stefanf81/taskflow-backend:latest@sha256:4e9e4a82413fc44254d6c93c12d80f4cfc0e732ce553549bc3d65f863ceadb3b # {"$imagepolicy": "flux-system:taskflow-backend"}
           imagePullPolicy: IfNotPresent
           securityContext:
             readOnlyRootFilesystem: true

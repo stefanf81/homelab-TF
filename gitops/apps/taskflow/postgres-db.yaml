@@ -36,7 +36,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: postgres
-          image: postgres:19.0-alpine@sha256:5ff02674c0b20dbb699e58729e56619dec69c9f3f691f303b629c0326f552c89
+          image: postgres:19.0-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
           imagePullPolicy: IfNotPresent
           args:
             # Memory — sized to the data, not a guess: all databases total ~17 MB and the
@@ -164,22 +164,20 @@ spec:
           resources:
             # No CPU limit: checkpoints, autovacuum and parallel query burst and a CFS
             # quota throttles them even on an idle node; the request guarantees the share
-            # under contention. Memory request == limit, so usage never exceeds the request
-            # and the kubelet evicts pods that do exceed theirs first. The pod is still
-            # Burstable: Guaranteed QoS also needs CPU request == limit. In a node-wide OOM
-            # the kernel therefore gives it no special protection (oom_score_adj ~958 for
-            # 512Mi on the 12 GiB node; Guaranteed would be -997).
-            # 512Mi (was 768Mi, 2026-12-19): the container peaked at 102Mi over 14 days
-            # (2026-10-22) and at 140 MiB under a 50-user load test with the 12/12 backend
-            # pool (174 MiB with the old 25/25 pool; docs/PERFORMANCE.md §2.4), and it ran at
-            # 512Mi before. Budget: 128Mi shared_buffers + 16Mi wal_buffers + 3×32Mi
+            # under contention. The pod is Burstable: Guaranteed QoS would also require
+            # matching CPU and memory requests and limits. Under node memory pressure,
+            # usage above the 384Mi request makes the pod more likely to be evicted.
+            # The 30-day working-set peak was 137Mi (145Mi including file cache, 2026-12-22).
+            # The 50-user load test peaked at 140Mi with the 12/12 backend pool
+            # (174Mi with the old 25/25 pool; docs/PERFORMANCE.md §2.4).
+            # Keep the 512Mi limit for bursts: 128Mi shared_buffers + 16Mi wal_buffers + 3×32Mi
             # autovacuum_work_mem + 26 connections (two backend pools during a rollout +
             # exporter) at ~6-10Mi each + /dev/shm, with work_mem sorts as the remaining
             # headroom. Watch container_memory_working_set_bytes; raise it together with
             # shared_buffers if the data approaches ~100 MB.
             requests:
               cpu: 250m
-              memory: 512Mi
+              memory: 384Mi
             limits:
               memory: 512Mi
           volumeMounts:
