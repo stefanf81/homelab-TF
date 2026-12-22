@@ -38,8 +38,8 @@ ARG CRS_VERSION=v4.25.2
 # Keep on the minor of the Coraza engine the connector compiles in (go.mod of
 # coraza-caddy): the file may use directives a newer engine introduced.
 # renovate: datasource=go depName=github.com/corazawaf/coraza-coreruleset/coraza/v3
-ARG CORAZA_CONF_VERSION=v3.8.1
-ARG IMAGE_REVISION=r23
+ARG CORAZA_CONF_VERSION=v3.8.2
+ARG IMAGE_REVISION=r24
 
 # Tag and digest, like the runtime image below: the tag alone is rebuilt in
 # place (new Go patch release, Alpine updates), so the same Dockerfile could
