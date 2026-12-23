@@ -443,6 +443,16 @@ spec:
               drop_counter_reason = "loki_table_maintenance"
             }
 
+            // With retention on, Loki asks the compactor for a cache generation number on
+            // every query; `deletion_mode: disabled` (SEC-27, loki-release.yaml) makes that
+            // fail, and it logs the refusal twice. No setting stops the call. Drop only
+            // these two lines with this reason; any other failure of the call is kept.
+            stage.match {
+              selector = `{job="cluster-platform", namespace="monitoring", application="loki", container="loki"} |~ "^level=(warn ts=[^ ]+ caller=grpc_logging[.]go:[0-9]+ method=/grpc[.]Compactor/GetCacheGenNumbers duration=[^ ]+ msg=gRPC err=\"|error ts=[^ ]+ caller=gennumber_loader[.]go:[0-9]+ msg=\"error loading cache generation numbers\" err=\"rpc error: code = Unknown desc = )deletion is not available for this tenant\"(\\r?\\n)?$"`
+              action = "drop"
+              drop_counter_reason = "loki_deletion_disabled"
+            }
+
             // Kyverno (1.19 and 1.20) itself reads three deprecated legacy APIs, even with
             // no legacy policies/exceptions. Drop only their exact client-go
             // INFO warning messages, not other deprecations, warnings or errors.
