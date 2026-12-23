@@ -18,9 +18,33 @@
 \set ON_ERROR_STOP on
 \set QUIET on
 
+\if :{?bootstrap_roles}
+\else
+  \set bootstrap_roles false
+\endif
+
 BEGIN;
 
-SELECT format('CREATE ROLE %I LOGIN', r)
+-- Refuse the wrong phase before changing logins or privileges.
+\if :bootstrap_roles
+  DO $$
+  BEGIN
+    IF to_regclass('public.flyway_schema_history') IS NOT NULL THEN
+      RAISE EXCEPTION 'Flyway history already exists; run apply-roles.sh without --bootstrap after migrations finish';
+    END IF;
+  END
+  $$;
+\else
+  DO $$
+  BEGIN
+    IF to_regclass('public.flyway_schema_history') IS NULL THEN
+      RAISE EXCEPTION 'Flyway history is missing; run apply-roles.sh --bootstrap, then let Flyway migrate the database';
+    END IF;
+  END
+  $$;
+\endif
+
+SELECT format('CREATE ROLE %I', r)
 FROM unnest(ARRAY['taskflow_migrator', 'taskflow_app', 'postgres_exporter']) AS r
 WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = r)
 \gexec
@@ -29,7 +53,7 @@ WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = r)
 -- (25 today) doubles during a RollingUpdate surge; the exporter holds one or two.
 ALTER ROLE taskflow_migrator LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS
   CONNECTION LIMIT 5 PASSWORD :'migrator_password';
-ALTER ROLE taskflow_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS
+ALTER ROLE taskflow_app NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS
   CONNECTION LIMIT 60 PASSWORD :'app_password';
 ALTER ROLE postgres_exporter LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS
   CONNECTION LIMIT 5 PASSWORD :'exporter_password';
@@ -46,6 +70,12 @@ GRANT CREATE ON DATABASE taskflow TO taskflow_migrator;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 GRANT USAGE, CREATE ON SCHEMA public TO taskflow_migrator;
 GRANT USAGE ON SCHEMA public TO taskflow_app, postgres_exporter;
+
+\if :bootstrap_roles
+  -- Flyway connects as the migrator. Keep the runtime account disabled until
+  -- application tables exist and the history table is excluded from its grants.
+  ALTER ROLE taskflow_app NOLOGIN;
+\else
 
 -- Ownership of every application object in public moves to the migrator. Extension
 -- members (pg_stat_statements views, btree_gist/pg_trgm functions) stay with
@@ -122,14 +152,21 @@ $$;
 
 REVOKE ALL ON TABLE public.flyway_schema_history FROM taskflow_app;
 
--- Objects a future migration creates get the same runtime grants. A new
--- flyway_schema_history is never created (Flyway's table exists).
+-- Install defaults only after Flyway creates its history, so they apply to
+-- future application objects without granting access to the history table.
 ALTER DEFAULT PRIVILEGES FOR ROLE taskflow_migrator IN SCHEMA public
   GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO taskflow_app;
 ALTER DEFAULT PRIVILEGES FOR ROLE taskflow_migrator IN SCHEMA public
   GRANT USAGE, SELECT ON SEQUENCES TO taskflow_app;
 
+ALTER ROLE taskflow_app LOGIN;
+\endif
+
 COMMIT;
 
 \set QUIET off
-\echo roles.sql applied
+\if :bootstrap_roles
+  \echo Bootstrap roles applied. After Flyway finishes migrating, run apply-roles.sh without --bootstrap.
+\else
+  \echo roles.sql applied
+\endif

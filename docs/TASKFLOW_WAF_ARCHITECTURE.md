@@ -911,7 +911,7 @@ logging failures).
 | `gitops/monitoring/logging/loki-release.yaml` | Loki HelmRelease |
 | `gitops/monitoring/logging/alloy-release.yaml` | Alloy HelmRelease with log collection |
 | `gitops/monitoring/logging/alloy-pvc.yaml` | 1Gi PVC for Alloy's WAL and positions (`alloy-data`) |
-| `gitops/monitoring/logging/loki-datasource.yaml` | Loki datasource auto-provisioned in Grafana |
+| `gitops/monitoring/platform/loki-datasource.yaml` | Loki datasource auto-provisioned in Grafana |
 | `gitops/monitoring/logging/dashboards/` | WAF, access-log, and rate-limit dashboards (standalone JSON, configMapGenerator, SOURCE.md) |
 | `gitops/monitoring/logging/vmservicescrapes.yaml` | VMServiceScrape for Loki/Alloy metrics |
 | `gitops/clusters/taskflow/monitoring-logging.yaml` | Flux Kustomization for logging stack |

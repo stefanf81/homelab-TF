@@ -13,6 +13,7 @@ Start with the root [`README.md`](../README.md) (provisioning) and
 | [`PERFORMANCE.md`](PERFORMANCE.md) | Resource sizing and tuning decisions (JVM, PostgreSQL, Redis, monitoring) and the evidence |
 | [`NODE_HOST_TUNING.md`](NODE_HOST_TUNING.md) | Ubuntu node and Proxmox host tuning runbook (commands, risks, evidence) |
 | [`SEC03_DB_ROLES.md`](SEC03_DB_ROLES.md) | PostgreSQL roles (migrator, app, exporter): apply, verify, rotate, roll back |
+| [`DISASTER_RECOVERY.md`](DISASTER_RECOVERY.md) | Off-host PostgreSQL backup, recovery targets and restore drill |
 | [`SOPS.md`](SOPS.md) | Encrypted secrets: setup, operations, key rotation, Flux decryption troubleshooting |
 | [`HUBBLE_SETUP.md`](HUBBLE_SETUP.md) | Hubble UI behind oauth2-proxy, CLI access, flow export |
 | [`KYVERNO_POLICY_ENGINE.md`](KYVERNO_POLICY_ENGINE.md), [`FALCO_RUNTIME_SECURITY.md`](FALCO_RUNTIME_SECURITY.md), [`TRIVY_SECURITY_SCANNING.md`](TRIVY_SECURITY_SCANNING.md) | Security tooling |

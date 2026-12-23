@@ -73,11 +73,16 @@ tofu_tests() {
     tofu -chdir=modules/proxmox init -backend=false -input=false >/dev/null &&
     tofu -chdir=modules/proxmox test
 }
+# A temporary directory with a space, as in CI: the script sources paths it generates.
+bootstrap_dry_run() { mkdir -p "$log/boot strap" && TMPDIR="$log/boot strap" scripts/bootstrap-foundation.sh --dry-run; }
 go_abuseipdb() { (cd images/abuseipdb-sync && go vet ./... && go test -race ./...); }
 # The validate-configs.sh steps that need no Docker (tests/monitoring/README.md).
-monitoring_offline() {
-  local m=tests/monitoring
-  env -u LOKI_URL ruby "$m"/validate-dashboards.rb gitops/monitoring/*/dashboards/*.json &&
+# A subshell without LOKI_URL: with it, the validators would query that Loki, and the
+# tests would push fixture logs to it.
+monitoring_offline() (
+  unset LOKI_URL
+  m=tests/monitoring
+  ruby "$m"/validate-dashboards.rb gitops/monitoring/*/dashboards/*.json &&
     ruby "$m"/validate-dashboards-test.rb &&
     ruby "$m"/validate-dashboard-versions.rb "$PWD" &&
     ruby "$m"/validate-dashboard-versions-test.rb &&
@@ -87,7 +92,7 @@ monitoring_offline() {
     # Absolute paths, as validate-configs.sh passes them (a relative script path once hid a bug).
     ruby "$PWD/$m/validate-loki-version.rb" "$PWD/gitops/monitoring/logging/loki-release.yaml" "$PWD/gitops/monitoring/logging/repositories.yaml" &&
     (cd "$m"/query-parse && go test ./...)
-}
+)
 actionlint_step() {
   # CI fails without shellcheck: actionlint would silently skip the run: scripts.
   actionlint -shellcheck "$(command -v shellcheck)"
@@ -112,7 +117,8 @@ step tflint         tflint              tflint --recursive --format compact
 # validate-gitops.yaml
 step gitops-schemas kubeconform,ruby    scripts/validate-gitops.sh
 step sourceignore   -                   scripts/check-sourceignore.sh
-step bootstrap      helm,ruby           scripts/bootstrap-foundation.sh --dry-run
+step bootstrap      helm,ruby           bootstrap_dry_run
+step pg-restore     -                   tests/postgres/restore-test.sh
 step observability  ruby                ruby scripts/check-observability-config.rb
 step sops           ruby                ruby scripts/check-sops-secrets.rb
 step postgres-major ruby                ruby scripts/check-postgres-major.rb

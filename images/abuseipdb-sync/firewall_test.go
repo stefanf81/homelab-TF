@@ -168,7 +168,7 @@ func (m *firewallMock) window(filter map[string]any) []map[string]any {
 	}
 	geq, _ := time.Parse(time.RFC3339, filter["datetime_geq"].(string))
 	lt, _ := time.Parse(time.RFC3339, filter["datetime_lt"].(string))
-	var rows []map[string]any
+	rows := []map[string]any{} // Cloudflare sends [] for no events, never null
 	for _, e := range m.events {
 		ts, _ := time.Parse(time.RFC3339, e["datetime"].(string))
 		if !ts.Before(geq) && ts.Before(lt) {
@@ -400,4 +400,78 @@ func counterValue(t *testing.T, c prometheus.Counter) float64 {
 		t.Fatal(err)
 	}
 	return m.GetCounter().GetValue()
+}
+
+type cancelAfterRequest struct {
+	next   http.RoundTripper
+	cancel context.CancelFunc
+}
+
+func (r cancelAfterRequest) RoundTrip(req *http.Request) (*http.Response, error) {
+	resp, err := r.next.RoundTrip(req)
+	r.cancel()
+	return resp, err
+}
+
+func TestFirewallFirstWindowCoversFullLookback(t *testing.T) {
+	now := time.Date(2026, 12, 1, 10, 7, 0, 0, time.UTC)
+	mock := &firewallMock{t: t, honorWindow: true}
+	srv := httptest.NewServer(mock)
+	defer srv.Close()
+	c := firewallTestClient(t, srv)
+	c.now = func() time.Time { return now }
+	c.interval = time.Hour
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	c.http.Transport = cancelAfterRequest{next: c.http.Transport, cancel: cancel}
+	c.Run(ctx)
+	if len(mock.filters) != 1 ||
+		mock.filters[0]["datetime_geq"] != "2026-12-01T10:00:00Z" ||
+		mock.filters[0]["datetime_lt"] != "2026-12-01T10:05:00Z" {
+		t.Fatalf("want one window [10:00,10:05), got %v", mock.filters)
+	}
+}
+
+func TestFirewallMissingZoneDoesNotAdvanceWindow(t *testing.T) {
+	requests := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests++
+		_, _ = w.Write([]byte(`{"data":{"viewer":{"zones":[]}}}`))
+	}))
+	defer srv.Close()
+	c := firewallTestClient(t, srv)
+	err := c.pollOnce(context.Background())
+	if err == nil || firewallErrorReason(err) != "authz" {
+		t.Fatalf("want an authz error for a missing zone, got %v", err)
+	}
+	if !c.lastWindowEnd.IsZero() {
+		t.Fatalf("window advanced to %v without data", c.lastWindowEnd)
+	}
+	if requests != 1 {
+		t.Fatalf("missing zone was retried as a filter error: %d requests", requests)
+	}
+}
+
+// Only an explicit empty list means "no events".
+func TestFirewallMalformedZoneDoesNotAdvanceWindow(t *testing.T) {
+	for zone, valid := range map[string]bool{
+		`{}`:                              false,
+		`{"firewallEventsAdaptive":null}`: false,
+		`{"firewallEventsAdaptive":[]}`:   true,
+	} {
+		requests := 0
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			requests++
+			_, _ = w.Write([]byte(`{"data":{"viewer":{"zones":[` + zone + `]}}}`))
+		}))
+		c := firewallTestClient(t, srv)
+		err := c.pollOnce(context.Background())
+		srv.Close()
+		if (err == nil) != valid || c.lastWindowEnd.IsZero() == valid {
+			t.Errorf("%s: err=%v, window end %v; want accepted=%v", zone, err, c.lastWindowEnd, valid)
+		}
+		if requests != 1 {
+			t.Errorf("%s: %d requests, want 1 (not a filter error)", zone, requests)
+		}
+	}
 }

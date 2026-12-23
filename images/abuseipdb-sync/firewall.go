@@ -86,7 +86,9 @@ func NewFirewallCollector(cfg *Config, httpClient *http.Client, log *slog.Logger
 // Loki deduplicates the replay instead of counting it twice.
 func (c *FirewallCollector) Run(ctx context.Context) {
 	if c.lastWindowEnd.IsZero() {
-		c.lastWindowEnd = c.clock().Add(-c.lookback).Truncate(time.Minute)
+		// Same lag as the window end, so the first window spans the full
+		// lookback. Set once here so a failed first poll is retried in full.
+		c.lastWindowEnd = c.clock().Add(-firewallIngestLag - c.lookback).Truncate(time.Minute)
 	}
 	c.pollWithLogging(ctx)
 	ticker := time.NewTicker(c.interval)
@@ -270,9 +272,17 @@ func (c *FirewallCollector) doGraphQL(ctx context.Context, query string, filter 
 		return nil, &cloudflareGraphQLError{message: parsed.Errors[0].Message}
 	}
 	if len(parsed.Data.Viewer.Zones) == 0 {
-		return nil, nil
+		// A visible zone without events still returns one zone entry. None means
+		// a wrong zone ID or missing access; do not advance past the window.
+		return nil, &cloudflareGraphQLError{message: "zone not returned; check CLOUDFLARE_ZONE_ID and the token's Analytics Read permission"}
 	}
-	return parsed.Data.Viewer.Zones[0].FirewallEventsAdaptive, nil
+	events := parsed.Data.Viewer.Zones[0].FirewallEventsAdaptive
+	if events == nil {
+		// No events is an empty list. A missing or null one is a malformed
+		// response; keep the window so the next poll retries it.
+		return nil, &cloudflareGraphQLError{message: "response has no firewallEventsAdaptive list"}
+	}
+	return events, nil
 }
 
 type cloudflareGraphQLError struct{ message string }

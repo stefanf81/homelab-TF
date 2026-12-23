@@ -22,6 +22,9 @@ metadata:
     app.kubernetes.io/part-of: infrastructure
 spec:
   replicas: 1
+  # Only one process should write to the Cloudflare list during a rollout.
+  strategy:
+    type: Recreate
   revisionHistoryLimit: 3
   selector:
     matchLabels:

@@ -106,21 +106,16 @@ func main() {
 				"name", cfg.CIDRGroupName)
 		}
 		now := time.Now()
-		app.mu.Lock()
-		app.lastSuccess = state.LastSuccess
-		app.cfLastSuccess = state.CloudflareLastSuccess
-		app.mu.Unlock()
-		app.restoreSuccessMetrics(now)
-		initialDelay = initialSyncDelay(now, state, cfg.SyncInterval, cfg.MinEntries, cfg.CloudflareEnabled)
+		app.recoverGroupState(state, now)
+		if state.ManagedByUs {
+			initialDelay = initialSyncDelay(now, state, cfg.SyncInterval, cfg.MinEntries, cfg.CloudflareEnabled)
+		}
 		if state.LastSuccess.IsZero() {
 			logger.Info("no previous successful synchronization recorded",
 				"name", cfg.CIDRGroupName, "exists", state.Exists, "entries", len(state.Prefixes))
 		} else {
 			logger.Info("recovered previous synchronization state",
 				"name", cfg.CIDRGroupName, "exists", state.Exists, "entries", len(state.Prefixes), "last_success", state.LastSuccess.UTC().Format(time.RFC3339))
-		}
-		if state.Exists {
-			metricEntries.Set(float64(len(state.Prefixes)))
 		}
 		// If startup will defer the AbuseIPDB fetch, still enforce any newly
 		// added exceptions/protected CIDRs against the existing group right away
@@ -214,6 +209,8 @@ type App struct {
 	// Retry spacing for a failing fail-open clear, per sink.
 	ciliumClearRetry clearBackoff
 	cfClearRetry     clearBackoff
+	// Guarded by opMu once startup is complete.
+	groupStateKnown bool
 }
 
 const (
@@ -294,7 +291,7 @@ func (a *App) applyStartupFilters(ctx context.Context, state *GroupState) {
 		return
 	}
 	filtered := SortDedup(kept)
-	if _, err := a.ccg.Apply(ctx, a.cfg.CIDRGroupName, filtered, time.Time{}, time.Time{}); err != nil {
+	if _, err := a.ccg.Apply(ctx, a.cfg.CIDRGroupName, filtered, time.Time{}); err != nil {
 		a.log.Error("startup filter prune failed on CiliumCIDRGroup", "error", err)
 		return
 	}
@@ -344,6 +341,7 @@ func (a *App) syncOnce(ctx context.Context) error {
 	if err != nil {
 		return a.failSync(ctx, "kube", err, "cannot read current CiliumCIDRGroup; feed download skipped")
 	}
+	a.recoverGroupState(state, time.Now())
 
 	body, status, err := a.feed.Fetch(ctx)
 	metricLastHTTPStatus.Set(float64(status))
@@ -368,9 +366,7 @@ func (a *App) syncOnce(ctx context.Context) error {
 	}
 
 	if state.Exists && shrinkRejected(len(state.Prefixes), len(desired), a.cfg.MaxShrinkPercent) {
-		a.mu.Lock()
-		last := a.lastSuccess
-		a.mu.Unlock()
+		last := state.LastSuccess
 		if !currentListStale(last, time.Now(), a.cfg.MaxStaleAge) {
 			return a.failSync(ctx, "validation",
 				fmt.Errorf("validated list shrank from %d to %d entries (max shrink %d%%); keeping last known good list",
@@ -390,7 +386,11 @@ func (a *App) syncOnce(ctx context.Context) error {
 
 	// --- Cilium sink (primary, in-cluster enforcement) ----------------------
 	ciliumOK := true
-	result, err := a.ccg.Apply(ctx, a.cfg.CIDRGroupName, desired, now, time.Time{})
+	result, err := a.ccg.Apply(ctx, a.cfg.CIDRGroupName, desired, now)
+	if errors.Is(err, errCIDRGroupChanged) {
+		a.refreshGroupState(ctx, now)
+		return a.failSync(ctx, "kube", err, "discarding feed because the current list changed during synchronization")
+	}
 	if err != nil {
 		ciliumOK = false
 		metricSyncErrors.WithLabelValues("kube").Inc()
@@ -509,6 +509,31 @@ func (a *App) restoreSuccessMetrics(now time.Time) {
 	}
 }
 
+// Recover persisted timestamps on later reads too, including after a failed
+// startup GET. Keep newer in-memory times when an annotation write failed.
+func (a *App) recoverGroupState(state *GroupState, now time.Time) {
+	a.groupStateKnown = true
+	if !state.ManagedByUs {
+		return
+	}
+	a.mu.Lock()
+	if state.LastSuccess.After(a.lastSuccess) {
+		a.lastSuccess = state.LastSuccess
+		a.staleCleared = false
+		a.staleLogged = false
+		a.ciliumClearRetry.reset()
+	}
+	if state.CloudflareLastSuccess.After(a.cfLastSuccess) {
+		a.cfLastSuccess = state.CloudflareLastSuccess
+		a.staleCFCleared = false
+		a.staleCFLogged = false
+		a.cfClearRetry.reset()
+	}
+	a.mu.Unlock()
+	a.restoreSuccessMetrics(now)
+	metricEntries.Set(float64(len(state.Prefixes)))
+}
+
 func boolGauge(b bool) float64 {
 	if b {
 		return 1
@@ -520,23 +545,12 @@ func boolGauge(b bool) float64 {
 // An invalid list is a hard error: the synchronization keeps the last known
 // good CIDR group rather than applying a partially parsed filter.
 func (a *App) reloadFilters() error {
-	protected, err := loadPrefixList(a.cfg.ProtectedFile)
+	cfg, err := a.cfg.withFilters()
 	if err != nil {
-		return fmt.Errorf("protected CIDRs %s: %w", a.cfg.ProtectedFile, err)
+		return err
 	}
-	exceptions, err := loadPrefixList(a.cfg.ExceptionsFile)
-	if err != nil {
-		return fmt.Errorf("trusted exceptions %s: %w", a.cfg.ExceptionsFile, err)
-	}
-	defaults, err := ParseFilterList([]byte(strings.Join(defaultProtectedCIDRs, "\n")))
-	if err != nil {
-		return fmt.Errorf("built-in protected CIDRs: %w", err)
-	}
-	cfg := *a.cfg
-	cfg.Protected = SortDedup(append(defaults, protected...))
-	cfg.Exceptions = SortDedup(exceptions)
 	a.mu.Lock()
-	a.cfg = &cfg
+	a.cfg = cfg
 	a.mu.Unlock()
 	return nil
 }
@@ -602,12 +616,16 @@ func (a *App) updateCiliumStaleness(ctx context.Context) {
 	if !ready {
 		return
 	}
-	result, err := a.ccg.Apply(ctx, cfg.CIDRGroupName, nil, time.Time{}, now.UTC())
+	result, err := a.ccg.ClearStale(ctx, cfg.CIDRGroupName, now.Add(-cfg.MaxStaleAge))
 	if err != nil {
 		a.mu.Lock()
 		retryIn := a.ciliumClearRetry.failed(now)
 		a.mu.Unlock()
 		a.log.Error("stale fail-open: cannot clear CiliumCIDRGroup", "error", err, "retry_in", retryIn.String())
+		return
+	}
+	if result.Skipped {
+		a.refreshGroupState(ctx, now)
 		return
 	}
 	a.mu.Lock()
@@ -666,6 +684,26 @@ func (a *App) updateCloudflareStaleness(ctx context.Context) {
 	if !ready {
 		return
 	}
+	// The list itself carries no timestamp. Re-read the persisted one, so that
+	// this process does not empty a list another writer has refreshed.
+	if a.ccg != nil {
+		state, err := a.ccg.Get(ctx, cfg.CIDRGroupName)
+		if err != nil {
+			a.mu.Lock()
+			retryIn := a.cfClearRetry.failed(now)
+			a.mu.Unlock()
+			a.log.Error("stale fail-open: cannot verify the Cloudflare list's age; not clearing it",
+				"error", err, "retry_in", retryIn.String())
+			return
+		}
+		a.recoverGroupState(state, now)
+		a.mu.Lock()
+		last = a.cfLastSuccess
+		a.mu.Unlock()
+		if now.Sub(last) <= cfg.MaxStaleAge {
+			return
+		}
+	}
 	if _, err := a.cf.ClearList(ctx); err != nil {
 		a.mu.Lock()
 		retryIn := a.cfClearRetry.failed(now)
@@ -704,7 +742,19 @@ func (a *App) staleTick(ctx context.Context) {
 		return
 	}
 	defer a.opMu.Unlock()
+	if !a.groupStateKnown && a.ccg != nil {
+		a.refreshGroupState(ctx, time.Now())
+	}
 	a.updateStaleness(ctx)
+}
+
+func (a *App) refreshGroupState(ctx context.Context, now time.Time) {
+	state, err := a.ccg.Get(ctx, a.cfg.CIDRGroupName)
+	if err != nil {
+		a.log.Warn("cannot recover CiliumCIDRGroup state", "error", err)
+		return
+	}
+	a.recoverGroupState(state, now)
 }
 
 // currentListStale reports whether the last successful Cilium push is older

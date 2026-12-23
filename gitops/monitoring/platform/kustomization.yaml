@@ -4,11 +4,11 @@ resources:
   - namespace.yaml
   - repository.yaml
   - grafana-secrets.yaml
+  - grafana-rbac.yaml
+  - loki-datasource.yaml
   - alertmanager-secrets.yaml
   - vmsingle-secrets.yaml
   - release.yaml
-  - apiserver-recording-rules.yaml
-  - container-memory-rules.yaml
   - routes.yaml
   - metrics-server-repository.yaml
   - metrics-server-release.yaml

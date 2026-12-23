@@ -26,7 +26,8 @@ staged = ARGV.first == "--staged"
 files = if staged
           ARGV.drop(1).select { |f| f.start_with?("gitops/") }
         else
-          `git ls-files -- gitops`.split("\n")
+          # A tracked file may be deleted in the working tree before that is staged.
+          `git ls-files -- gitops`.split("\n").select { |f| File.file?(f) }
         end.select { |f| f.end_with?(".yaml", ".yml") }
 
 read = lambda do |file|

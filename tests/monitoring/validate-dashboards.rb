@@ -50,6 +50,22 @@ module DashboardValidation
     FORGEABLE_NEEDLES.filter_map { |pattern, message| message if expression.match?(pattern) }
   end
 
+  # A Prometheus rate is per second and *_seconds metrics are in seconds, so these
+  # panel units need a conversion in the query or the axis is off by 60, 1000 or 100.
+  # `* n` or `n *` as a whole number; `/ n * x` divides by it. Whether it scales the
+  # right operand is not checked.
+  MULTIPLIED_BY = ->(n) { /\*\s*#{n}(?![\w.])|(?:\A|[^\w.\s\/])\s*#{n}\s*\*/ }
+  UNIT_CONVERSIONS = {
+    "opm" => [/\b(?:i?rate)\s*\(/, MULTIPLIED_BY[60], "per-minute unit on a per-second rate (multiply by 60)"],
+    "ms" => [/_seconds(?:_sum|_bucket)?\b/, MULTIPLIED_BY[1000], "millisecond unit on a metric in seconds (use unit s)"],
+    "percent" => [/_cpu_(?:usage_)?seconds_total\b/, MULTIPLIED_BY[100], "0-100 percent unit on a CPU fraction (use percentunit)"]
+  }.freeze
+
+  def self.unit_errors(unit, expression)
+    metric, conversion, message = UNIT_CONVERSIONS[unit]
+    metric && expression.match?(metric) && !expression.match?(conversion) ? [message] : []
+  end
+
   def self.reference_names(expression)
     expression.scan(VARIABLE_REFERENCE).map do |bare, legacy, _format, braced, _field, _braced_format|
       bare || legacy || braced
@@ -223,6 +239,10 @@ module DashboardValidation
             next
           end
           errors.concat(reference_errors(expression, names, type).map { |error| "#{target_context}: #{error}" })
+          if type == "prometheus"
+            unit = panel.dig("fieldConfig", "defaults", "unit")
+            errors.concat(unit_errors(unit, expression).map { |error| "#{target_context}: #{error}" })
+          end
           if type == "loki"
             errors << "#{target_context}: use queryType, not instant/range flags, for Loki" if target.key?("instant") || target.key?("range")
             mode = target.fetch("queryType", "range")

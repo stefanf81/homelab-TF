@@ -3,4 +3,6 @@ kind: Kustomization
 resources:
   - vmservicescrapes.yaml
   - abuseipdb.yaml
+  - apiserver-recording-rules.yaml
+  - container-memory-rules.yaml
   - dashboards

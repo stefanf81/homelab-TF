@@ -1,5 +1,6 @@
 # Regression checks for the cluster's telemetry and security noise filters.
 # Run with: ruby scripts/check-observability-config.rb
+require 'ipaddr'
 require 'minitest/autorun'
 require 'yaml'
 
@@ -14,14 +15,20 @@ class ObservabilityConfigTest < Minitest::Test
   # reach the Gateway from them). Its protected list carries the same snapshot as
   # the WAFs' trusted_proxies; fail when either side changes alone.
   def test_abuseipdb_protects_the_waf_cloudflare_ranges
-    waf_ranges = %w[backend frontend].map do |waf|
+    trusted = %w[backend frontend].map do |waf|
       caddyfile = YAML.load_stream(File.read(File.join(ROOT, "gitops/apps/taskflow/#{waf}-waf.yaml")))
                       .compact.find { |d| d['kind'] == 'ConfigMap' && d.dig('data', 'Caddyfile') }
                       .dig('data', 'Caddyfile')
       block = caddyfile[/trusted_proxies static (.*?)\n\s*trusted_proxies_strict/m, 1]
       refute_nil block, "#{waf}-waf: trusted_proxies list not found"
-      block.scan(%r{[0-9a-f:.]+/\d+}) - ['10.42.0.148/32']
+      # The one private entry is the node's Envoy peer (it changes with the node, see
+      # docs/TASKFLOW_WAF_RUNBOOK.md Stage 0); the rest is the Cloudflare snapshot.
+      block.scan(%r{[0-9a-f:.]+/\d+}).partition { |cidr| IPAddr.new(cidr).private? }
     end
+    peers, waf_ranges = trusted.transpose
+    assert_equal 1, peers[0].length, 'the WAFs must trust exactly one in-cluster peer'
+    assert peers[0].first.end_with?('/32'), 'trust the Envoy peer address only, not a range pods can use'
+    assert_equal peers[0], peers[1], 'the two WAFs trust different Envoy peers'
     assert_equal waf_ranges[0].sort, waf_ranges[1].sort, 'the two WAF Cloudflare lists differ'
     files = YAML.load_stream(File.read(File.join(ROOT, 'gitops/platform/abuseipdb/config.yaml')))
                 .compact.find { |d| d.dig('metadata', 'name') == 'abuseipdb-sync-files' }

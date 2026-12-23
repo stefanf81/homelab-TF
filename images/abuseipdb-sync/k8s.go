@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -38,6 +39,8 @@ var ccgGVR = schema.GroupVersionResource{
 	Resource: "ciliumcidrgroups",
 }
 
+var errCIDRGroupChanged = errors.New("CiliumCIDRGroup changed since the synchronization read it")
+
 type CIDRGroupClient struct {
 	client dynamic.Interface
 	log    *slog.Logger
@@ -48,37 +51,41 @@ type CIDRGroupClient struct {
 	// (~190 KiB at 10k entries). Apply and MergeAnnotations start from it instead
 	// of fetching the object again; the resourceVersion makes the API server
 	// reject a write based on a stale copy (409), after which they re-read.
-	mu   sync.Mutex
-	last *unstructured.Unstructured
+	// lastName is the group last describes; with a nil last, that group was
+	// read and did not exist. Empty: nothing has been read yet.
+	mu       sync.Mutex
+	last     *unstructured.Unstructured
+	lastName string
 }
 
-func (c *CIDRGroupClient) remember(obj *unstructured.Unstructured) {
+func (c *CIDRGroupClient) remember(name string, obj *unstructured.Unstructured) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.last = obj
+	c.last, c.lastName = obj, name
 }
 
-// cached returns the remembered copy of the named group, or nil.
-func (c *CIDRGroupClient) cached(name string) *unstructured.Unstructured {
+// cached returns the remembered copy of the named group and whether there is
+// one. (nil, true) means the last read found no such group.
+func (c *CIDRGroupClient) cached(name string) (*unstructured.Unstructured, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.last == nil || c.last.GetName() != name {
-		return nil
+	if c.lastName != name {
+		return nil, false
 	}
-	return c.last
+	return c.last, true
 }
 
 // fetch reads the group from the API server (nil, nil when it does not exist).
 func (c *CIDRGroupClient) fetch(ctx context.Context, name string) (*unstructured.Unstructured, error) {
 	obj, err := c.client.Resource(ccgGVR).Get(ctx, name, metav1.GetOptions{})
 	if apierrors.IsNotFound(err) {
-		c.remember(nil)
+		c.remember(name, nil)
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	c.remember(obj)
+	c.remember(name, obj)
 	return obj, nil
 }
 
@@ -105,6 +112,7 @@ type ApplyResult struct {
 	Added   int
 	Removed int
 	Created bool
+	Skipped bool // stale clear no longer eligible
 }
 
 // buildRestConfig prefers in-cluster credentials and falls back to a
@@ -163,45 +171,70 @@ func (c *CIDRGroupClient) Get(ctx context.Context, name string) (*GroupState, er
 		Prefixes:    prefixes,
 		ManagedByUs: isManagedByUs(obj),
 	}
-	if ts := obj.GetAnnotations()[annotationLastOK]; ts != "" {
-		if t, err := time.Parse(time.RFC3339, ts); err == nil {
-			state.LastSuccess = t
-		}
-	}
-	if ts := obj.GetAnnotations()[annotationCloudflareOK]; ts != "" {
-		if t, err := time.Parse(time.RFC3339, ts); err == nil {
-			state.CloudflareLastSuccess = t
-		}
-	}
+	state.LastSuccess = annotatedTime(obj, annotationLastOK)
+	state.CloudflareLastSuccess = annotatedTime(obj, annotationCloudflareOK)
 	return state, nil
 }
 
 // Apply writes the desired prefix list to the CIDR group in place, never
 // deleting and recreating it. A zero successTime preserves the existing
-// last-success annotation (used by the fail-open stale path), and a non-zero
-// clearTime records that the group was intentionally emptied.
-func (c *CIDRGroupClient) Apply(
+// last-success annotation during startup filter pruning.
+func (c *CIDRGroupClient) Apply(ctx context.Context, name string, prefixes []netip.Prefix, successTime time.Time) (ApplyResult, error) {
+	return c.apply(ctx, name, prefixes, successTime, time.Time{})
+}
+
+// ClearStale checks the cutoff on every resourceVersion, including after a
+// conflict: a clear based on an older snapshot cannot erase a refresh.
+func (c *CIDRGroupClient) ClearStale(ctx context.Context, name string, clearBefore time.Time) (ApplyResult, error) {
+	return c.apply(ctx, name, nil, time.Time{}, clearBefore)
+}
+
+func (c *CIDRGroupClient) apply(
 	ctx context.Context,
 	name string,
 	prefixes []netip.Prefix,
 	successTime time.Time,
-	clearTime time.Time,
+	clearBefore time.Time,
 ) (ApplyResult, error) {
 	desired := prefixesToStrings(prefixes)
+	var original *unstructured.Unstructured
+	var originalPrefixes []netip.Prefix
 
 	for attempt := 1; attempt <= 5; attempt++ {
 		// First attempt: the copy read moments ago by the same sync (syncOnce reads
-		// the group before the feed download). Later attempts re-read.
-		obj := c.cached(name)
-		if obj == nil || attempt > 1 {
+		// the group before the feed download). A group that read found missing
+		// stays missing here, so one created since fails the Create below instead
+		// of passing for the snapshot. Later attempts re-read.
+		obj, known := c.cached(name)
+		if !known || attempt > 1 {
 			var err error
 			if obj, err = c.fetch(ctx, name); err != nil {
 				return ApplyResult{}, fmt.Errorf("getting CiliumCIDRGroup %q: %w", name, err)
 			}
 		}
 
+		clearing := !clearBefore.IsZero()
+		if clearing {
+			if obj == nil {
+				return ApplyResult{Skipped: true}, nil
+			}
+			last := annotatedTime(obj, annotationLastOK)
+			if last.IsZero() || !last.Before(clearBefore) {
+				return ApplyResult{Skipped: true}, nil
+			}
+		}
+
+		if attempt == 1 {
+			original = obj
+		} else if !clearing && (original == nil) != (obj == nil) {
+			return ApplyResult{}, errCIDRGroupChanged
+		}
+
 		if obj == nil {
-			created := c.buildObject(name, desired, successTime, clearTime, "")
+			created := newCIDRGroup(name)
+			if err := setGroupList(created, desired, successTime, false); err != nil {
+				return ApplyResult{}, err
+			}
 			if err := checkObjectSize(created); err != nil {
 				return ApplyResult{}, err
 			}
@@ -212,7 +245,7 @@ func (c *CIDRGroupClient) Apply(
 				}
 				return ApplyResult{}, fmt.Errorf("creating CiliumCIDRGroup %q: %w", name, err)
 			}
-			c.remember(result)
+			c.remember(name, result)
 			c.log.Info("created CiliumCIDRGroup", "name", name, "entries", len(desired))
 			return ApplyResult{Changed: len(desired) > 0, Added: len(desired), Created: true}, nil
 		}
@@ -227,16 +260,28 @@ func (c *CIDRGroupClient) Apply(
 		if err != nil {
 			return ApplyResult{}, fmt.Errorf("parsing existing CiliumCIDRGroup %q: %w", name, err)
 		}
+		if attempt == 1 {
+			originalPrefixes = current
+		} else if !clearing && (obj.GetUID() != original.GetUID() ||
+			!slices.Equal(current, originalPrefixes) ||
+			obj.GetAnnotations()[annotationLastOK] != original.GetAnnotations()[annotationLastOK]) {
+			// A normal sync or startup prune computed its list from the first
+			// snapshot. A metadata-only conflict is safe to retry; a change to
+			// the list or its freshness needs a new synchronization decision.
+			return ApplyResult{}, errCIDRGroupChanged
+		}
 		added, removed := diffPrefixes(current, prefixes)
 
-		updated := c.buildObject(name, desired, successTime, clearTime, obj.GetResourceVersion())
-		mergeAnnotations(updated, obj, successTime)
+		updated := obj.DeepCopy()
+		if err := setGroupList(updated, desired, successTime, clearing); err != nil {
+			return ApplyResult{}, err
+		}
 		if err := checkObjectSize(updated); err != nil {
 			return ApplyResult{}, err
 		}
 		result, err := c.client.Resource(ccgGVR).Update(ctx, updated, metav1.UpdateOptions{})
 		if err != nil {
-			if apierrors.IsConflict(err) {
+			if apierrors.IsConflict(err) || apierrors.IsNotFound(err) {
 				c.log.Info("CiliumCIDRGroup update conflict, retrying", "name", name, "attempt", attempt)
 				select {
 				case <-time.After(time.Duration(attempt) * 250 * time.Millisecond):
@@ -247,7 +292,7 @@ func (c *CIDRGroupClient) Apply(
 			}
 			return ApplyResult{}, fmt.Errorf("updating CiliumCIDRGroup %q: %w", name, err)
 		}
-		c.remember(result)
+		c.remember(name, result)
 		return ApplyResult{Changed: added > 0 || removed > 0, Added: added, Removed: removed}, nil
 	}
 	return ApplyResult{}, fmt.Errorf("updating CiliumCIDRGroup %q: too many resourceVersion conflicts", name)
@@ -265,27 +310,8 @@ func checkObjectSize(obj *unstructured.Unstructured) error {
 	return nil
 }
 
-func (c *CIDRGroupClient) buildObject(
-	name string,
-	desired []string,
-	successTime time.Time,
-	clearTime time.Time,
-	resourceVersion string,
-) *unstructured.Unstructured {
-	cidrs := make([]interface{}, 0, len(desired))
-	for _, d := range desired {
-		cidrs = append(cidrs, d)
-	}
-	annotations := map[string]interface{}{
-		annotationCount: fmt.Sprintf("%d", len(desired)),
-	}
-	if !successTime.IsZero() {
-		annotations[annotationLastOK] = successTime.UTC().Format(time.RFC3339)
-	}
-	if !clearTime.IsZero() {
-		annotations[annotationStale] = clearTime.UTC().Format(time.RFC3339)
-	}
-	obj := &unstructured.Unstructured{Object: map[string]interface{}{
+func newCIDRGroup(name string) *unstructured.Unstructured {
+	return &unstructured.Unstructured{Object: map[string]interface{}{
 		"apiVersion": "cilium.io/v2",
 		"kind":       "CiliumCIDRGroup",
 		"metadata": map[string]interface{}{
@@ -297,35 +323,38 @@ func (c *CIDRGroupClient) buildObject(
 				"app.kubernetes.io/managed-by": managedByName,
 				"security-source":              "abuseipdb",
 			},
-			"annotations": annotations,
-		},
-		"spec": map[string]interface{}{
-			"externalCIDRs": cidrs,
 		},
 	}}
-	if resourceVersion != "" {
-		obj.SetResourceVersion(resourceVersion)
-	}
-	return obj
 }
 
-func mergeAnnotations(dst, src *unstructured.Unstructured, successTime time.Time) {
-	ann := dst.GetAnnotations()
+func setGroupList(obj *unstructured.Unstructured, desired []string, successTime time.Time, clear bool) error {
+	cidrs := make([]any, 0, len(desired))
+	for _, prefix := range desired {
+		cidrs = append(cidrs, prefix)
+	}
+	if err := unstructured.SetNestedSlice(obj.Object, cidrs, "spec", "externalCIDRs"); err != nil {
+		return err
+	}
+
+	ann := obj.GetAnnotations()
 	if ann == nil {
 		ann = map[string]string{}
 	}
-	existing := src.GetAnnotations()
-	if successTime.IsZero() {
-		if ts, ok := existing[annotationLastOK]; ok {
-			ann[annotationLastOK] = ts
-		}
+	ann[annotationCount] = fmt.Sprintf("%d", len(desired))
+	if !successTime.IsZero() {
+		ann[annotationLastOK] = successTime.UTC().Format(time.RFC3339)
+		delete(ann, annotationStale)
 	}
-	// The Cloudflare sink success marker is owned by MergeAnnotations; always
-	// carry it over so a Cilium update never drops it.
-	if ts, ok := existing[annotationCloudflareOK]; ok {
-		ann[annotationCloudflareOK] = ts
+	if clear {
+		ann[annotationStale] = time.Now().UTC().Format(time.RFC3339)
 	}
-	dst.SetAnnotations(ann)
+	obj.SetAnnotations(ann)
+	return nil
+}
+
+func annotatedTime(obj *unstructured.Unstructured, key string) time.Time {
+	ts, _ := time.Parse(time.RFC3339, obj.GetAnnotations()[key])
+	return ts
 }
 
 // MergeAnnotations sets the given annotations on the managed CIDR group,
@@ -338,7 +367,7 @@ func mergeAnnotations(dst, src *unstructured.Unstructured, successTime time.Time
 // used to re-read and re-send the whole ~190 KiB object for one timestamp.
 func (c *CIDRGroupClient) MergeAnnotations(ctx context.Context, name string, annotations map[string]string) error {
 	for attempt := 1; attempt <= 5; attempt++ {
-		obj := c.cached(name)
+		obj, _ := c.cached(name)
 		if obj == nil || attempt > 1 {
 			var err error
 			if obj, err = c.fetch(ctx, name); err != nil {
@@ -379,7 +408,7 @@ func (c *CIDRGroupClient) MergeAnnotations(ctx context.Context, name string, ann
 			}
 			return fmt.Errorf("updating annotations on CiliumCIDRGroup %q: %w", name, err)
 		}
-		c.remember(result)
+		c.remember(name, result)
 		return nil
 	}
 	return fmt.Errorf("updating annotations on CiliumCIDRGroup %q: too many resourceVersion conflicts", name)

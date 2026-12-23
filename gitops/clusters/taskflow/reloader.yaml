@@ -1,6 +1,6 @@
 # Reloader gets namespaced RBAC in every namespace it watches (see
 # gitops/infrastructure/controllers/reloader/release.yaml), so those namespaces
-# must exist first. Only existence: both dependencies are required to have applied
+# must exist first. Only existence: all dependencies are required to have applied
 # once (readyExpr), not to be healthy, so a failing app or synchronizer rollout does
 # not hold back Reloader, which those rollouts may themselves need.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
@@ -13,6 +13,8 @@ spec:
     - name: taskflow-app
       readyExpr: applied-once
     - name: abuseipdb
+      readyExpr: applied-once
+    - name: monitoring
       readyExpr: applied-once
   interval: 1h
   timeout: 5m

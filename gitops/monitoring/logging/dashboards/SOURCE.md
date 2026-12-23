@@ -58,7 +58,7 @@ Updating a dashboard:
 3. Commit; Flux applies the updated ConfigMap and the sidecar reloads Grafana.
 4. After Flux has reconciled, check the live cluster:
    `python3 tests/monitoring/verify-dashboards-live.py --grafana --ranges all`
-   (needs kubectl; opens temporary port-forwards). It runs every dashboard
+   (needs kubectl and `GRAFANA_TOKEN`, a Viewer service account token; opens temporary port-forwards). It runs every dashboard
    query against VMSingle and Loki with the default variables (ERROR fails,
    EMPTY is reported as "No data right now"), checks the label sources and
    counts the dashboards rely on, and confirms Grafana serves the repo JSON.
