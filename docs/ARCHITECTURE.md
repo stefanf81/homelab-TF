@@ -23,27 +23,30 @@ Bring-up order: `README.md` (provisioning) → `gitops/FLUX_BOOTSTRAP.md` (clust
 | Component | Tool / Version | Purpose |
 |-----------|---------------|---------|
 | IaC Engine | OpenTofu (minimum ≥ 1.12.0) | VM provisioning & kubeconfig fetch |
-| Provider | `bpg/proxmox` v0.122.0 | Proxmox VE API integration |
+| Provider | `bpg/proxmox` v0.126.0 | Proxmox VE API integration |
 | Cloud Image | Ubuntu 26.04 (Resolute), release-20261108, SHA-256 pinned (the VM ignores later re-pins: `disk[0].file_id` is in `ignore_changes`) | k3s host OS |
-| k3s | v1.37.2+k3s1 | Kubernetes distribution |
+| k3s | v1.37.4+k3s1 | Kubernetes distribution |
 | Orchestration | Makefile (`make init`, `make apply`) | Enforces correct provisioning sequence |
 
 ### 2.2 VM Specifications (defaults in `variables.tf`)
-- **CPU**: 6 cores (host CPU type)
+- **CPU**: 6 cores by default, 10 on the live VM (host CPU type)
 - **Memory**: 12 GiB (dedicated + floating; was 14 GiB until 2026-11, which made the 15 GiB host swap)
 - **Disk**: 100 GB SCSI (virtio-scsi-single, SSD + discard enabled)
 - **Network**: `vmbr0` bridge, static IP via cloud-init
 - **Tags**: `kubernetes`, `k3s`
 
+See the [verified live baseline](NODE_HOST_TUNING.md#live-baseline-verified-2026-12-22)
+for host settings and differences between the running guest and fresh provisioning.
+
 ### 2.3 Cloud-Init Hardening (`modules/proxmox/templates/cloud-init.yaml.tftpl`)
 | Category | Configuration |
 |----------|--------------|
-| Kernel params | `net.ipv4.ip_forward=1`, `fs.inotify.max_user_instances=8192`, `fs.inotify.max_user_watches=524288`, `fs.file-max=2097152`, `fs.aio-max-nr=1048576`, `vm.swappiness=1` (swap also turned off), `net.ipv4.tcp_mtu_probing=1`, `kernel.core_pattern=\|/bin/false` (Ubuntu sets `vm.max_map_count=1048576`; kubelet sets `kernel.panic=10`, `kernel.panic_on_oops=1`) |
+| Kernel params | `net.ipv4.ip_forward=1`, `fs.inotify.max_user_instances=8192`, `fs.inotify.max_user_watches=524288`, `fs.aio-max-nr=1048576`, `vm.swappiness=1` (swap also turned off), `net.ipv4.tcp_mtu_probing=1`, `kernel.core_pattern=\|/bin/false` (Ubuntu sets `vm.max_map_count=1048576`; kubelet sets `kernel.panic=10`, `kernel.panic_on_oops=1`) |
 | Disk I/O | udev rule sets the `none` scheduler on the virtio-scsi disks (the host schedules I/O) |
 | System services | qemu-guest-agent (enabled/started); iscsid/open-iscsi, multipathd, snapd and motd-news disabled; `serial-getty@ttyS0` masked (no serial port: it restarted every 10s); journald capped at 100 MB |
 | VM NIC | virtio-net multiqueue, one queue pair per vCPU (`queues = var.cpu_cores`) |
-| Kubelet | Graceful node shutdown (`shutdownGracePeriod: 90s`, `shutdownGracePeriodCriticalPods: 20s`) via `/var/lib/rancher/k3s/agent/etc/kubelet.conf.d/50-graceful-shutdown.conf`; unattended-upgrades' 30s logind cap masked. Image GC (`50-image-gc.conf`): unused images removed after 7 days (`imageMaximumGCAge: 168h`), threshold GC at 75 %/65 % |
-| k3s config (`/etc/rancher/k3s/config.yaml`) | `flannel-backend: none`, `disable-network-policy: true`, `disable-kube-proxy: true`, `disable: [servicelb, traefik, coredns, metrics-server, local-storage]`; kubelet `system-reserved` and `kube-reserved` of `cpu=200m,memory=500Mi` each; `topology.kubernetes.io/region=homelab` / `zone=<proxmox_node>` node labels |
+| Kubelet | Graceful shutdown: 90s total, 20s for critical pods; unattended-upgrades' 30s logind cap masked. Image GC: 7-day age limit and 75%/65% disk thresholds. Eviction: 200 MiB hard memory threshold, 600 MiB soft for 90s, 5% free inode thresholds. Drop-ins live in `/var/lib/rancher/k3s/agent/etc/kubelet.conf.d/`. |
+| k3s config (`/etc/rancher/k3s/config.yaml`) | `flannel-backend: none`, network policy, kube-proxy and the built-in Helm controller disabled; `disable: [servicelb, traefik, coredns, metrics-server, local-storage]`; kubelet `system-reserved` and `kube-reserved` of `cpu=200m,memory=500Mi` each; topology labels; API audit logging and selected API metric exclusions. |
 
 ### 2.4 Module Dependency Graph
 ```
@@ -604,5 +607,5 @@ The architectural limits below are the headline items; [`BACKLOG.md`](BACKLOG.md
 | Backup strategy | None configured in this repo. The VM's root disk (k3s datastore) is only protected from accidental `tofu destroy` by `prevent_destroy`; Proxmox CSI attaches PVC disks with `backup=0`, so a VM backup would not include Postgres, Grafana or VictoriaMetrics data | Scheduled vzdump/PBS VM backups to a target off the host SSD, plus `pg_dump`/CSI backups for Postgres (REL-02) |
 | Alerting | Partial: vmalert sends to one VMAlertmanager, which delivers critical and `notify="true"` alerts (logging pipeline rules) to a webhook whose URL is still a placeholder; no dead-man's switch, Flux notification `Alert`s or external probe | Set the receiver URL, add the remaining rules and a dead-man's switch (REL-01) |
 | Egress control | Only the two WAFs, `abuseipdb-sync` and Renovate have egress allow-lists; every other pod (backend, data tier, monitoring, …) has unrestricted egress | Per-namespace egress policies (SEC-04) |
-| k3s hardening | No `secrets-encryption` and no API audit log in the k3s config; no automated node reboots or k3s upgrades | SEC-02, SEC-15, REL-08 |
+| k3s hardening | API audit logging is enabled; `secrets-encryption` is not. No cluster-managed node reboot or [K3s upgrade](NODE_HOST_TUNING.md#38-manual-k3s-patch-upgrade-and-rollback) automation. | SEC-02, REL-08 |
 

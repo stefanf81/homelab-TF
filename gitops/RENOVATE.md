@@ -37,8 +37,9 @@ match overrides an earlier one.
 
 A k3s update PR (`k3s_version` in `variables.tf`, with the copies in
 `terraform.tfvars.example` and `README.md`) is a reminder, not a rollout: it only changes
-what a new node installs. Upgrade the running node first, re-pin the installer commit and
-checksum in `modules/proxmox/templates/cloud-init.yaml.tftpl` in the same PR, then merge. It is never automerged.
+what a new node installs. Follow the [live upgrade and rollback runbook](../docs/NODE_HOST_TUNING.md#38-manual-k3s-patch-upgrade-and-rollback)
+first, then update the installer pin and verify its checksum in
+`modules/proxmox/templates/cloud-init.yaml.tftpl` in the same PR. It is never automerged.
 
 CI validates `.github/renovate.json` with `renovate-config-validator --strict`
 (`.github/workflows/validate-renovate.yaml`), using the Renovate version pinned in

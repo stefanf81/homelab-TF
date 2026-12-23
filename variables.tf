@@ -110,7 +110,7 @@ variable "k3s_version" {
 
   validation {
     condition     = can(regex("^v[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.]+)?\\+k3s[0-9]+$", var.k3s_version))
-    error_message = "k3s_version must look like v1.37.3+k3s1 (the INSTALL_K3S_VERSION format)."
+    error_message = "k3s_version must look like v1.37.4+k3s1 (the INSTALL_K3S_VERSION format)."
   }
 }
 
