@@ -396,6 +396,27 @@ loki_platform = [
 write_platform_fixtures(loki_platform, loki_noise, loki_retained, "loki_table_maintenance")
 platform.extend(loki_platform)
 
+# Loki's refusal of its own cache generation lookup while deletion is disabled.
+gen_grpc = ("level=warn ts=2026-12-23T22:24:03.580008282Z caller=grpc_logging.go:76 method=/grpc.Compactor/GetCacheGenNumbers "
+            'duration=29.035µs msg=gRPC err="deletion is not available for this tenant"')
+gen_load = ("level=error ts=2026-12-23T22:24:03.58011801Z caller=gennumber_loader.go:136 "
+            'msg="error loading cache generation numbers" err="rpc error: code = Unknown desc = deletion is not available for this tenant"')
+gen_noise = [line + suffix for line in (gen_grpc, gen_load) for suffix in ("", "\n", "\r\n")]
+gen_retained = [
+    gen_grpc.replace("GetCacheGenNumbers", "GetDeleteRequests") + "\n",
+    gen_grpc.replace("deletion is not available for this tenant", "context deadline exceeded") + "\n",
+    gen_load.replace("Unknown desc = deletion is not available for this tenant", "Unavailable desc = connection refused") + "\n",
+    gen_load.replace("error loading cache", "error reloading") + "\n",
+    gen_load + "\nlevel=error extra diagnostic on the same record",
+]
+gen_platform = [
+    {"name": "loki-cache-gen", "filename": "loki-cache-gen.log", "drop": True, "labels": loki_labels},
+    {"name": "loki-cache-gen-other-container", "filename": "loki-cache-gen-other-container.log", "drop": False,
+     "labels": {**loki_labels, "container": "sidecar"}},
+]
+write_platform_fixtures(gen_platform, gen_noise, gen_retained, "loki_deletion_disabled")
+platform.extend(gen_platform)
+
 # TaskFlow backend console logs, captured from the real backend (prod profile, Boot 4.2) and only
 # sanitised (paths, JVM options): one plain-pattern run and one ECS JSON run (the prod default),
 # each a normal start/requests/shutdown and a failed start with stack traces. Each file is one pod.
