@@ -157,16 +157,11 @@ flux reconcile kustomization renovate-job -n flux-system
 flux reconcile kustomization monitoring-logging -n flux-system
 ```
 
-For an existing cluster upgrading from the layout where `monitoring` owns
-`VMRule/apiserver-dashboard` and `VMRule/container-memory`, annotate both live
-rules with `kustomize.toolkit.fluxcd.io/prune: disabled` **before** Flux receives
-the move to `monitoring-app`. This avoids a gap in rule evaluation while Flux
-hands over ownership. Once `flux tree kustomization monitoring-app -n flux-system`
-lists both rules and `monitoring` no longer lists them, remove the annotation.
-
-`ConfigMap/taskflow-waf-loki-datasource` moved the other way, from
-`monitoring-logging` to `monitoring`. It needs no annotation: `monitoring-logging`
-waits for `monitoring`, which has taken ownership by then.
+Moving an object between Kustomizations: Flux deletes it when the old owner stops
+listing it, unless the new owner has applied it first. If the new owner waits for the
+old one, commit `kustomize.toolkit.fluxcd.io/prune: disabled` on the object in Git, let
+Flux apply it, then move the object in a later commit. Do not set it with
+`kubectl annotate`: the next reconciliation removes it again.
 
 ## 5. Verify
 
