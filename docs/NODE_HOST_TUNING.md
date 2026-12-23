@@ -25,6 +25,25 @@ builds, leader-election leases at 15s including the Cilium L2 lease (renewTime 1
 notification target, SSH key-only, web UI 2FA, `lm-sensors`, backups (REL-02); details at the
 end of §4.5.
 
+## Live baseline (verified 2026-12-22)
+
+The [VM module](../modules/proxmox/main.tf) configures the Proxmox VM.
+The [cloud-init template](../modules/proxmox/templates/cloud-init.yaml.tftpl) configures
+new guests on first boot and then disables cloud-init. Updating the template does not
+reconfigure the running guest. The physical Proxmox host is maintained separately (§4).
+
+| Layer | Verified live setting | How it is managed |
+|---|---|---|
+| Proxmox host | PVE 9.3.1; `performance` CPU governor, KSM active, swappiness `10`, HA services disabled, `rpcbind` masked, weekly trim | Host settings; verification and rationale in §4 |
+| VM 900 (`k3s-node-01`) | 10 host-type vCPUs, 12 GiB RAM (balloon target also 12 GiB), 100 GiB root disk, `vmbr0` with 10 virtio queues and NIC firewall off | VM module; the deployed OpenTofu inputs override the six-core default |
+| VM disks | `virtio-scsi-single`; root disk uses `io_uring` and `cache=none`; all attached disks use IOThread, SSD emulation and discard. CSI disks use `backup=0` | Root disk from the VM module; PVC disks from Proxmox CSI (§4.2) |
+| Guest OS | Ubuntu 26.04, no swap, THP `madvise`, qemu guest agent active, `serial-getty@ttyS0` masked | Cloud-init sets swap, the guest agent and the serial getty; THP is the Ubuntu default |
+| Guest network and I/O | BBR with `fq`; MTU probing `1`; virtio disks use the `none` scheduler in the guest | Cilium configures BBR/`fq`; cloud-init sets MTU probing and the udev rule. The live guest also repeats the MTU probing and core-dump settings in `/etc/sysctl.d/90-tuning.conf`. |
+| Guest root mount | ext4 with `discard,commit=30` in `/etc/fstab` | Live-only; the template doesn't set these options. `commit=30` lengthens the interval between ext4 journal commits. |
+| Guest file table | `fs.file-max=2097152` from `/etc/sysctl.d/99-kubernetes.conf` | Live-only; the current template leaves this setting to the OS. See §3.7. |
+| Guest journal | `SystemMaxUse=100M` | Same cap in both: the live node uses `/etc/systemd/journald.conf`; new nodes use `/etc/systemd/journald.conf.d/10-size.conf`. |
+| K3s / kubelet | `v1.37.4+k3s1`; 90s/20s graceful shutdown; image GC at 75%/65% with a 7-day age limit; memory eviction at 200 MiB hard and 600 MiB soft for 90s; inode eviction at 5% free | Live K3s is upgraded in place (§3.8); the kubelet drop-ins match cloud-init (§§3.4, 3.5, 3.7). |
+
 ## 1. What is already tuned (no action)
 
 | Layer | Setting | Where |
@@ -32,7 +51,7 @@ end of §4.5.
 | VM | CPU type `host`, `virtio-scsi-single` + IOThread, `ssd`, `discard`, virtio RNG, balloon fixed (`floating = dedicated`) | `modules/proxmox/main.tf` |
 | VM | Proxmox firewall off for the NIC (no extra `fwbr` bridge) | provider default |
 | Node | inotify, `fs.aio-max-nr`, swap off, journald capped at 100 MB | cloud-init snippet |
-| Node | `fs.file-max` at the kernel maximum | systemd sets it at boot; the snippet no longer lowers it to 2097152 |
+| Node | `fs.file-max` | The current snippet leaves the OS default; the live guest still has the legacy 2097152 override. |
 | Node | `vm.max_map_count = 1048576` | Ubuntu (`/usr/lib/sysctl.d/55-map-count.conf`); the snippet no longer lowers it to 262144 |
 | Node | `default_qdisc=fq`, `tcp_congestion_control=bbr`, `tcp_slow_start_after_idle=0`, 4096 backlogs | Cilium bandwidth manager |
 | Node | `kernel.panic=10`, `kernel.panic_on_oops=1`, `vm.overcommit_memory=1` | kubelet (`protectKernelDefaults: false`) |
@@ -83,11 +102,9 @@ Sizing data (2026-11-03, at 14 GiB):
 | Pod working set (`kubectl top node`) | 7935 Mi |
 | Pod memory requests / limits | 8650 Mi / 27978 Mi (66 % / 215 % of allocatable) |
 
-At 12 GiB, allocatable is ~11 GiB (minus the 1000 Mi system/kube reserve; k3s sets no
-memory eviction threshold of its own, and the 200 Mi hard threshold from §3.7 comes off as
-well once it is applied), so requests use ~78–80 % and a backend surge pod (1536 Mi request)
-still fits. The guest loses
-~2 GiB of page cache; the host gains ~2 GiB and should stop swapping guest memory.
+At 12 GiB, allocatable is about 10.5 GiB after kube/system reservations and the hard memory
+eviction threshold in §3.7. Check `kubectl describe node ubuntu` and the current backend
+memory request before changing VM sizing: there must be room for a backend surge pod.
 
 Do not run `swapoff -a` on the host to pull swapped pages back: it needs as much free RAM as
 swap in use, and the OOM killer may pick the VM.
@@ -209,7 +226,7 @@ kubectl -n kube-system exec ds/cilium -- cilium-dbg status | grep -iE 'Bandwidth
 If `Combined` is lower after a reboot: `ssh ubuntu@192.168.50.55 'sudo ethtool -L eth0 combined <cpu_cores>'`.
 Rollback: remove the `queues` line and `make apply`.
 
-### 3.4 Graceful node shutdown (k3s restart: ~30–90 s without the API, pods keep running)
+### 3.4 Graceful node shutdown
 
 The kubelet default (`0s`) is off, so a Proxmox shutdown lets systemd kill the pods.
 k3s reads kubelet drop-ins from `/var/lib/rancher/k3s/agent/etc/kubelet.conf.d/`
@@ -366,10 +383,12 @@ recovery when many images must be pulled.
 
 ### 3.7 Memory and inode eviction, helm controller, API audit log, `disabled-metrics`, `fs.file-max` (one k3s restart)
 
-All five are in `modules/proxmox/templates/cloud-init.yaml.tftpl` for new nodes. API audit logging and the
-metric exclusions were verified on the running node on 2026-12-18. Apply any remaining
-settings in one k3s restart (~30–90 s without the API, pods keep running). Use
-`modules/proxmox/templates/cloud-init.yaml.tftpl` as the source for the settings below.
+The eviction drop-in, helm controller setting, audit policy and metric exclusions are in
+`modules/proxmox/templates/cloud-init.yaml.tftpl` for new nodes. Audit logging and the metric
+exclusions were verified on 2026-12-18; the live node also has the eviction drop-in and the
+helm controller disabled. The live node still has the legacy `fs.file-max` override; removing
+it is a separate, optional cleanup. Use the template as the source for the settings below.
+Allow for workload disruption if a K3s restart is needed on this single-node cluster.
 
 `disabled-metrics` (OBS-02) turns off nine apiserver histograms that nothing reads. k3s
 serves a single metrics registry on both the apiserver (`:6443/metrics`) and the kubelet
@@ -399,8 +418,8 @@ default, with **no** memory and **no** inode threshold); `df -i /` `IUse%` well 
 (otherwise the restart starts with DiskPressure: prune images first, `sudo k3s crictl rmi --prune`);
 no HelmChart objects; `fs.file-max = 2097152`; a metrics body of 11–17 MB depending on uptime
 and some thousands of `etcd_request_duration_seconds_bucket` lines.
-The 200 Mi hard threshold lowers allocatable memory by 200 Mi: memory requests plus one
-backend surge pod (1536 Mi) must still fit, otherwise lower a request first.
+The 200 Mi hard threshold lowers allocatable memory by 200 Mi. Leave room for a backend
+surge pod at the memory request in `gitops/apps/taskflow/backend.yaml`.
 
 **Apply.**
 
@@ -425,7 +444,7 @@ sudoedit /etc/rancher/k3s/audit-policy.yaml && sudo chmod 600 /etc/rancher/k3s/a
 sudo python3 -c 'import yaml,sys; p=yaml.safe_load(open(sys.argv[1])); assert p["kind"]=="Policy" and p["rules"]; print(len(p["rules"]), "rules")' /etc/rancher/k3s/audit-policy.yaml
 
 # 3. Set `disable-helm-controller: true` and merge the audit arguments and
-#    `disabled-metrics` from main.tf into one `kube-apiserver-arg:` list.
+#    `disabled-metrics` from the cloud-init template into one `kube-apiserver-arg:` list.
 #    Preserve unrelated arguments and never add a second YAML key.
 backup="/etc/rancher/k3s/config.yaml.bak.$(date -u +%Y%m%d-%H%M%SZ)"
 sudo cp -p /etc/rancher/k3s/config.yaml "$backup"
@@ -452,7 +471,7 @@ PY
 Continue only if both Python checks passed.
 
 ```bash
-# 4. fs.file-max: remove the line; the running value goes back to the kernel maximum
+# 4. Optional: remove the legacy cap and set the running value to the 64-bit maximum.
 sudo sed -i '/^fs.file-max/d' /etc/sysctl.d/99-kubernetes.conf && sudo sysctl -w fs.file-max=9223372036854775807
 
 # 5. restart, with a second SSH session open
@@ -489,13 +508,105 @@ For `disabled-metrics`: a body of about 5.5 MB, `0` lines for the nine disabled 
 and the SLI histogram still present (non-zero). The flag is only applied to metrics
 registered after the API server reads its flags. If any of the nine families still shows
 up, it was registered earlier in the shared k3s process: remove its name from the flag (in
-`main.tf` too), because the vmagent drop rule and `max_scrape_size` already cover it. In
+the cloud-init template too), because the vmagent drop rule and `max_scrape_size` already cover it. In
 VictoriaMetrics, `scrape_response_size_bytes{job="apiserver"}` drops by the same amount,
 and `up{job=~"apiserver|kubelet"}` stays `1`.
 
-To roll back the full procedure, undo the `50-eviction.conf` and `fs.file-max` changes,
+To roll back the full procedure, undo the `50-eviction.conf` and any `fs.file-max` changes,
 restore `config.yaml` from its backup, then restart k3s. The HelmChart CRDs stay installed
 either way; with the controller off nothing acts on them.
+
+### 3.8 Manual K3s patch upgrade and rollback
+
+This procedure is for the single amd64 server with a SQLite datastore. Use a maintenance
+window and keep SSH or the Proxmox console available. No VM reboot is required, but the
+2026-12-22 upgrade from `v1.37.3+k3s1` to `v1.37.4+k3s1` briefly interrupted public
+traffic. Cilium, CoreDNS and the CSI node plugin took time to recover, so API readiness
+alone was insufficient.
+
+1. Pick a stable patch release in the current minor from the
+   [K3s releases](https://github.com/k3s-io/k3s/releases). Check the release notes,
+   confirm the node and workloads are ready, and check free space under `/var/backups`.
+2. From a root shell on the guest (`sudo -i`), stage the binary and save the old binary
+   and token. Set `target` to the release you chose. Keep the printed backup path.
+
+   ```bash
+   set -euo pipefail
+   umask 077
+   target=v1.37.4+k3s1
+   server=/var/lib/rancher/k3s/server
+   backup=$(mktemp -d /var/backups/k3s-upgrade-XXXXXXXX)
+   printf 'Backup directory: %s\n' "$backup"
+   release="https://github.com/k3s-io/k3s/releases/download/${target/+/%2B}"
+   cd "$backup"
+   curl -fsSLo sha256sum-amd64.txt "$release/sha256sum-amd64.txt"
+   curl -fsSLo k3s "$release/k3s"
+   awk '$2 == "k3s" || $2 == "*k3s"' sha256sum-amd64.txt | sha256sum -c -
+   chmod 700 k3s
+   ./k3s --version
+   cp -p /usr/local/bin/k3s k3s.old
+   cp -L "$server/token" token
+   test -s token
+   ```
+
+3. Check that the staged binary reports the target version. In the same root shell,
+   stop K3s before copying the entire database directory, then replace the binary
+   without changing the existing service unit or config. If the backup fails, the
+   exit trap starts K3s with the old binary.
+
+   ```bash
+   staged=$(mktemp /usr/local/bin/k3s.new.XXXXXXXX)
+   install -m 755 "$backup/k3s" "$staged"
+   trap 'systemctl start k3s' EXIT
+   systemctl stop k3s
+   cp -a "$server/db" "$backup/db"
+   test -s "$backup/db/state.db"
+   cmp "$backup/db/state.db" "$server/db/state.db"
+   mv "$staged" /usr/local/bin/k3s
+   trap - EXIT
+   systemctl start k3s
+   ```
+
+4. Verify `/readyz` and the node version with `k3s kubectl get --raw=/readyz` and
+   `k3s kubectl get nodes`. Check Cilium, CoreDNS, the Proxmox CSI node plugin,
+   PostgreSQL, TaskFlow and monitoring against their desired replica counts. Check
+   that Flux reconciles and that the public frontend and `/api/v1/auth/csrf` return
+   HTTP 200. If recovery stalls, inspect `journalctl -u k3s -b` and recent pod events.
+5. Once the live upgrade is healthy, update `variables.tf`, `terraform.tfvars.example`,
+   `README.md`, and the cloud-init test. Pin `install.sh` to the release's commit in
+   the cloud-init template and verify its SHA-256 even if it is unchanged. Run
+   `scripts/check-tool-versions.sh` and `make validate test`. The live node does not
+   need an OpenTofu apply for this upgrade.
+
+**Rollback.** If the new version cannot be recovered, stop K3s and preserve its
+post-upgrade database directory. With the service stopped, restore the saved SQLite
+directory, server token and old binary together, then start K3s and repeat the health
+checks. Restoring the datastore discards Kubernetes API changes made after the backup;
+it does not restore application PVC data.
+
+```bash
+# On the guest as root, using the backup path printed in step 2.
+set -euo pipefail
+: "${backup:?Set backup to the saved upgrade backup directory}"
+server=/var/lib/rancher/k3s/server
+test -s "$backup/db/state.db"
+test -s "$backup/token"
+test -x "$backup/k3s.old"
+failed=$(mktemp -d "$server/failed-upgrade-XXXXXXXX")
+staged=$(mktemp /usr/local/bin/k3s.old.XXXXXXXX)
+install -m 755 "$backup/k3s.old" "$staged"
+systemctl stop k3s
+mv "$server/db" "$failed/db"
+cp -a "$backup/db" "$server/db"
+install -m 600 "$backup/token" "$failed/token.restore"
+mv -T "$failed/token.restore" "$server/token"
+mv "$staged" /usr/local/bin/k3s
+systemctl start k3s
+```
+
+Keep the backup root-only: it contains the server token and cluster data. The Dec 22
+upgrade backup was saved under `/var/backups/k3s-1.37.3-touBqB4D`. It's a local
+rollback copy; scheduled off-host VM and PVC backups remain open (REL-02).
 
 ---
 

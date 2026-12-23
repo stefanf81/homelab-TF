@@ -24,7 +24,7 @@ variables {
   ip_address        = "192.0.2.55/24"
   gateway           = "192.0.2.1"
   k3s_token         = "tok\"en"
-  k3s_version       = "v1.37.3+k3s1"
+  k3s_version       = "v1.37.4+k3s1"
   docker_hub_mirror = ""
 }
 
@@ -36,7 +36,7 @@ run "renders_k3s_config" {
   }
 
   assert {
-    condition     = strcontains(proxmox_virtual_environment_file.cloud_config.source_raw[0].data, "INSTALL_K3S_VERSION=\"v1.37.3+k3s1\" sh /tmp/k3s-install.sh server")
+    condition     = strcontains(proxmox_virtual_environment_file.cloud_config.source_raw[0].data, "INSTALL_K3S_VERSION=\"v1.37.4+k3s1\" sh /tmp/k3s-install.sh server")
     error_message = "the installer must pin k3s_version"
   }
 
