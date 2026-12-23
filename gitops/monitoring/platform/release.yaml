@@ -371,6 +371,12 @@ spec:
 
     grafana:
       enabled: true
+      # Use the ConfigMap-only Role in grafana-rbac.yaml. The chart grants
+      # Secret reads even when both provisioning containers use ConfigMaps.
+      rbac:
+        create: false
+      serviceAccount:
+        name: victoria-metrics-k8s-stack-grafana
       # One SQLite database on one PVC: do not run old/new Grafana concurrently.
       deploymentStrategy:
         type: Recreate
@@ -458,15 +464,21 @@ spec:
           disable_login_form: true
         "auth.github":
           enabled: true
-          # SECURITY: public Grafana + open sign-up previously granted any GitHub
-          # account the Admin role (and datasource proxy access to VMSingle/Loki).
-          allow_sign_up: false
+          # Lets the first login create the account on an empty Grafana database;
+          # with it off, a new PVC has no way in (the login form and basic auth
+          # are off too).
+          # SECURITY: this is only safe together with role_attribute_strict and
+          # the single-account role_attribute_path below. Open sign-up without them
+          # once gave any GitHub account the Admin role on this public Grafana.
+          allow_sign_up: true
           auto_assign_org: true
           auto_assign_org_role: Viewer
-          # Only stefanf81 can authenticate via GitHub: the role expression yields a
-          # role solely for that login, and role_attribute_strict denies everyone
-          # else. The local `grafana-admin` account is break glass only (auth.basic above).
-          role_attribute_path: "[login=='stefanf81'][0] && 'GrafanaAdmin'"
+          # Only GitHub account 17823566 (stefanf81) can authenticate: the role
+          # expression yields a role solely for that ID, and role_attribute_strict
+          # denies everyone else. The ID, not the login: GitHub lets others claim a
+          # login after a rename. The local `grafana-admin` account is break glass
+          # only (auth.basic above).
+          role_attribute_path: "[to_string(id)=='17823566'][0] && 'GrafanaAdmin'"
           role_attribute_strict: true
           # role_attribute_path returns GrafanaAdmin; without this flag Grafana
           # would grant only org-admin, not server admin.
@@ -498,6 +510,7 @@ spec:
           # (provider.updateIntervalSeconds), so the reload call only saved
           # those seconds.
           skipReload: true
+          resource: configmap
           # Grafana runs in `monitoring`; limit ConfigMap discovery to this
           # namespace instead of cluster-wide. The chart joins the list into the
           # sidecar's NAMESPACE env var (value name is `searchNamespace`).
@@ -523,6 +536,7 @@ spec:
           # Grafana starts (no long-running watcher); Reloader restarts the pod
           # when one of the datasource ConfigMaps changes (annotation below).
           skipReload: true
+          resource: configmap
           initDatasources: true
           # The chart passes watchMethod to the init container too; the default
           # WATCH never exits and blocks Grafana's start. LIST syncs once and exits.

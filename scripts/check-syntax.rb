@@ -4,19 +4,30 @@
 # Parse YAML (every document) and JSON files; fail on the first syntax error in each.
 # Used by the pre-commit hook (.lefthook.yml) on staged files, so a broken manifest,
 # dashboard or workflow is caught before CI renders it.
-# Usage: ruby scripts/check-syntax.rb FILE...
+# Usage: ruby scripts/check-syntax.rb [--staged] FILE...
+# With --staged, check the content in the index (what the commit will contain), not
+# the working tree. Runs on the Ruby 2.6 that macOS ships, like the other hook script.
 require "json"
 require "yaml"
 
-errors = ARGV.filter_map do |file|
-  next unless File.file?(file)
+staged = ARGV.first == "--staged"
+files = staged ? ARGV.drop(1) : ARGV
 
-  text = File.read(file, encoding: "UTF-8")
+errors = files.map do |file|
+  if staged
+    # Relative to the repository root, as lefthook passes them.
+    text = IO.popen(["git", "show", ":#{file}"], external_encoding: "UTF-8", &:read)
+    next "#{file}: cannot read the staged content" unless $?.success?
+  else
+    next unless File.file?(file)
+
+    text = File.read(file, encoding: "UTF-8")
+  end
   file.end_with?(".json") ? JSON.parse(text) : YAML.load_stream(text)
   nil
 rescue JSON::ParserError, Psych::Exception => e
   "#{file}: #{e.message.lines.first.strip}"
-end
+end.compact
 
 warn errors.map { |e| "ERROR #{e}" } unless errors.empty?
 exit(errors.empty? ? 0 : 1)

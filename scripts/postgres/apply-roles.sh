@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Apply scripts/postgres/roles.sql (SEC-03) and verify it.
+# Apply scripts/postgres/roles.sql (SEC-03) and verify it after Flyway has run.
 #
 # The three passwords come from the SOPS Secret file that the workloads also read
 # (gitops/apps/taskflow/taskflow-db-roles-secrets.yaml), so the database and the
@@ -8,6 +8,7 @@
 #
 # Usage:
 #   scripts/postgres/apply-roles.sh                 # live: kubectl exec into deploy/postgres-db
+#   scripts/postgres/apply-roles.sh --bootstrap     # empty database, before Flyway
 #   PSQL="docker exec -i pg psql -X -U postgres -d taskflow" scripts/postgres/apply-roles.sh   # a rehearsal copy
 #
 # Needs: sops with the age key (SOPS_AGE_KEY_FILE), ruby, kubectl or docker.
@@ -15,6 +16,14 @@
 # it rotates the passwords to whatever the Secret file holds.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
+
+bootstrap=false
+if [[ $# -eq 1 && $1 == --bootstrap ]]; then
+  bootstrap=true
+elif [[ $# -ne 0 ]]; then
+  echo "Usage: $0 [--bootstrap]" >&2
+  exit 2
+fi
 
 SECRETS=gitops/apps/taskflow/taskflow-db-roles-secrets.yaml
 KUBECONFIG="${KUBECONFIG:-$PWD/kubeconfig.yaml}"
@@ -32,4 +41,10 @@ vars="$(sops -d "$SECRETS" | ruby -ryaml -e '
   abort "missing Secret(s): #{want.keys.join(", ")}" unless want.empty?
 ')"
 
-{ printf '%s\n' "$vars"; cat scripts/postgres/roles.sql scripts/postgres/verify-roles.sql; } | $PSQL
+{
+  printf '\\set bootstrap_roles %s\n%s\n' "$bootstrap" "$vars"
+  cat scripts/postgres/roles.sql
+  if [[ $bootstrap == false ]]; then
+    cat scripts/postgres/verify-roles.sql
+  fi
+} | $PSQL

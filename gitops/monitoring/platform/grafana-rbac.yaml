@@ -1,0 +1,25 @@
+# Grafana's provisioning containers discover labeled ConfigMaps in monitoring.
+# The kubelet supplies the admin and OAuth credentials through secretKeyRef.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: grafana-provisioning
+  namespace: monitoring
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: grafana-provisioning
+  namespace: monitoring
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: grafana-provisioning
+subjects:
+  - kind: ServiceAccount
+    name: victoria-metrics-k8s-stack-grafana
+    namespace: monitoring

@@ -73,8 +73,10 @@ type Config struct {
 	ListenAddr        string
 	LogLevel          string
 
-	ExceptionsFile string
-	ProtectedFile  string
+	ExceptionsFile     string
+	ProtectedFile      string
+	exceptionsRequired bool
+	protectedRequired  bool
 
 	CloudflareEnabled    bool
 	CloudflareAPIToken   string
@@ -96,19 +98,29 @@ type Config struct {
 }
 
 func LoadConfig() (*Config, error) {
+	exceptionsPath := strings.TrimSpace(os.Getenv("ABUSEIPDB_EXCEPTIONS_FILE"))
+	protectedPath := strings.TrimSpace(os.Getenv("ABUSEIPDB_PROTECTED_FILE"))
 	cfg := &Config{
 		APIKey:              strings.TrimSpace(os.Getenv("ABUSEIPDB_API_KEY")),
 		CIDRGroupName:       envString("ABUSEIPDB_CIDRGROUP_NAME", "abuseipdb"),
 		StaleBehavior:       envString("ABUSEIPDB_STALE_BEHAVIOR", staleBehaviorFailOpen),
 		ListenAddr:          envString("ABUSEIPDB_LISTEN_ADDR", ":8080"),
 		LogLevel:            envString("LOG_LEVEL", "info"),
-		ExceptionsFile:      envString("ABUSEIPDB_EXCEPTIONS_FILE", defaultExceptionsFile),
-		ProtectedFile:       envString("ABUSEIPDB_PROTECTED_FILE", defaultProtectedFile),
+		ExceptionsFile:      exceptionsPath,
+		ProtectedFile:       protectedPath,
+		exceptionsRequired:  exceptionsPath != "",
+		protectedRequired:   protectedPath != "",
 		CloudflareAPIToken:  strings.TrimSpace(os.Getenv("CLOUDFLARE_API_TOKEN")),
 		CloudflareAccountID: strings.TrimSpace(os.Getenv("CLOUDFLARE_ACCOUNT_ID")),
 		CloudflareZoneID:    strings.TrimSpace(os.Getenv("CLOUDFLARE_ZONE_ID")),
 		CloudflareListName:  envString("CLOUDFLARE_LIST_NAME", defaultCloudflareListName),
 		CloudflareRuleRef:   envString("CLOUDFLARE_RULE_REF", defaultCloudflareRuleRef),
+	}
+	if cfg.ExceptionsFile == "" {
+		cfg.ExceptionsFile = defaultExceptionsFile
+	}
+	if cfg.ProtectedFile == "" {
+		cfg.ProtectedFile = defaultProtectedFile
 	}
 
 	var err error
@@ -226,36 +238,44 @@ func LoadConfig() (*Config, error) {
 		}
 	}
 
-	protected, err := loadPrefixList(cfg.ProtectedFile)
+	return cfg.withFilters()
+}
+
+// withFilters keeps the previous configuration intact if either read fails.
+func (cfg Config) withFilters() (*Config, error) {
+	protected, loaded, err := loadPrefixList(cfg.ProtectedFile, cfg.protectedRequired)
 	if err != nil {
-		return nil, fmt.Errorf("loading protected CIDRs: %w", err)
+		return nil, fmt.Errorf("protected CIDRs %s: %w", cfg.ProtectedFile, err)
 	}
+	cfg.protectedRequired = loaded
 	defaults, err := ParseFilterList([]byte(strings.Join(defaultProtectedCIDRs, "\n")))
 	if err != nil {
 		return nil, fmt.Errorf("parsing built-in protected CIDRs: %w", err)
 	}
 	cfg.Protected = SortDedup(append(defaults, protected...))
 
-	exceptions, err := loadPrefixList(cfg.ExceptionsFile)
+	exceptions, loaded, err := loadPrefixList(cfg.ExceptionsFile, cfg.exceptionsRequired)
 	if err != nil {
-		return nil, fmt.Errorf("loading trusted exceptions: %w", err)
+		return nil, fmt.Errorf("trusted exceptions %s: %w", cfg.ExceptionsFile, err)
 	}
+	cfg.exceptionsRequired = loaded
 	cfg.Exceptions = SortDedup(exceptions)
 
-	return cfg, nil
+	return &cfg, nil
 }
 
-// loadPrefixList reads a Git-managed filter file. A missing file is valid and
-// yields an empty list so the controller can run before files are mounted.
-func loadPrefixList(path string) ([]netip.Prefix, error) {
+// An implicit default path may be absent until it has first been loaded.
+// An explicit path (or a previously loaded file) must remain readable.
+func loadPrefixList(path string, required bool) ([]netip.Prefix, bool, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
+		if !required && os.IsNotExist(err) {
+			return nil, false, nil
 		}
-		return nil, err
+		return nil, false, err
 	}
-	return ParseFilterList(data)
+	prefixes, err := ParseFilterList(data)
+	return prefixes, true, err
 }
 
 func envString(name, def string) string {

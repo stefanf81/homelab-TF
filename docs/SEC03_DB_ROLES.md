@@ -20,10 +20,30 @@ Files:
 - `scripts/postgres/rollback-roles.sql`: everything back to `postgres`, roles dropped.
 - `scripts/postgres/apply-roles.sh`: feeds the passwords from
   `gitops/apps/taskflow/taskflow-db-roles-secrets.yaml` to `roles.sql` over stdin and
-  runs the verification. The database and the Kubernetes Secrets therefore always
-  hold the same password.
+  runs the verification after Flyway has migrated. Use the same revision of the
+  Secret file that Flux deploys so the database and workloads agree.
 
-## Order of operations
+## Empty database
+
+Follow the [Flux bootstrap checklist](../gitops/FLUX_BOOTSTRAP.md#4-apply-the-fluxinstance-and-reconcile-layers).
+Once PostgreSQL is ready, run `scripts/postgres/apply-roles.sh --bootstrap` with
+`SOPS_AGE_KEY_FILE` set. This creates the three roles, lets the migrator and
+exporter connect, and keeps the runtime login disabled. Flyway runs inside the
+backend using its separate migrator credentials. Until role setup is finalized,
+the backend will not become ready.
+
+After the backend logs show that Flyway finished migrating, run
+`scripts/postgres/apply-roles.sh` without `--bootstrap`. It grants runtime access
+to the application tables and sequences, excludes `flyway_schema_history`,
+installs the default grants for future migrations, and enables the runtime login
+in the same transaction. The script then verifies the resulting privileges.
+The backend can start on its next retry.
+
+If interrupted before Flyway creates the history table, rerun with `--bootstrap`.
+Once the history table exists, let Flyway finish (or resolve any migration
+failure), then use the command without `--bootstrap`.
+
+## Converting an existing database
 
 The database must have the roles **before** Flux deploys a workload that logs in
 with them. `roles.sql` changes nothing for clients that still use `postgres` (a

@@ -45,7 +45,8 @@ for tool in kubectl helm ruby; do
   }
 done
 
-TMP_DIR="$(mktemp -d)"
+# Explicit template: macOS mktemp -d ignores TMPDIR.
+TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/taskflow-bootstrap.XXXXXX")"
 cleanup() {
   rm -rf "$TMP_DIR"
 }
@@ -56,7 +57,7 @@ extract_release() { # <postbuild-path> <repo-yaml> <release-yaml> <out-dir>
   local pb_path="$1" repo_yaml="$2" release_yaml="$3" out_dir="$4"
   mkdir -p "$out_dir"
   ruby scripts/flux-postbuild.rb "$pb_path" < "$release_yaml" > "$out_dir/release.rendered.yaml"
-  ruby -ryaml -e '
+  ruby -ryaml -rshellwords -e '
     repo_docs = YAML.load_stream(File.read(ARGV[0])).compact
     rel_docs  = YAML.load_stream(File.read(ARGV[1])).compact
     out_dir   = ARGV[2]
@@ -66,18 +67,37 @@ extract_release() { # <postbuild-path> <repo-yaml> <release-yaml> <out-dir>
 
     url  = repo.dig("spec", "url").to_s
     tag  = repo.dig("spec", "ref", "tag").to_s
+    digest = repo.dig("spec", "ref", "digest").to_s
     name = rel.dig("metadata", "name").to_s
     ns   = rel.dig("metadata", "namespace").to_s
     abort "missing chart metadata for #{ARGV[1]}" if [url, tag, name, ns].any?(&:empty?)
+    abort "#{ARGV[0]}: spec.ref.digest must pin the chart (sha256)" unless digest.match?(/\Asha256:\h{64}\z/)
 
-    File.write(File.join(out_dir, "meta.env"), <<~ENV)
-      CHART_URL=#{url}
-      CHART_VERSION=#{tag}
-      RELEASE_NAME=#{name}
-      RELEASE_NAMESPACE=#{ns}
-    ENV
+    # Sourced by the shell below, so every value is quoted for it.
+    meta = { CHART_URL: url, CHART_VERSION: tag, CHART_DIGEST: digest, RELEASE_NAME: name, RELEASE_NAMESPACE: ns }
+    File.write(File.join(out_dir, "meta.env"), meta.map { |k, v| "#{k}=#{v.shellescape}\n" }.join)
     File.write(File.join(out_dir, "values.yaml"), (rel.dig("spec", "values") || {}).to_yaml)
   ' "$repo_yaml" "$out_dir/release.rendered.yaml" "$out_dir"
+}
+
+# Download the chart and fail unless its manifest digest is the one pinned in Git, as
+# Flux does. The verified file is what gets installed: `helm install` by tag would
+# accept a moved tag (Helm 4.3 rejects a digest-pinned chart reference).
+fetch_chart() { # <component-dir>; sets CHART_FILE
+  local dir="$1" out actual
+  # shellcheck disable=SC1091
+  . "$dir/meta.env"
+  mkdir -p "$dir/chart"
+  out="$(helm pull "$CHART_URL" --version "$CHART_VERSION" --destination "$dir/chart" 2>&1)" || {
+    printf '%s\n' "$out" >&2
+    return 1
+  }
+  actual="$(sed -n 's/^Digest: *//p' <<< "$out")"
+  if [ "$actual" != "$CHART_DIGEST" ]; then
+    echo "$CHART_URL:$CHART_VERSION is ${actual:-of unknown digest}, but Git pins $CHART_DIGEST" >&2
+    return 1
+  fi
+  CHART_FILE="$(ls "$dir"/chart/*.tgz)"
 }
 
 GATEWAY_API_DIR="gitops/infrastructure/controllers/gateway-api"
@@ -97,6 +117,12 @@ extract_release "gitops/infrastructure/controllers/flux-operator" \
   "gitops/infrastructure/controllers/flux-operator/release.yaml" \
   "$TMP_DIR/flux-operator"
 
+echo "== Fetching charts and verifying their pinned digests"
+for comp in cilium coredns flux-operator; do
+  fetch_chart "$TMP_DIR/$comp"
+  printf 'CHART_FILE=%q\n' "$CHART_FILE" >> "$TMP_DIR/$comp/meta.env"
+done
+
 if [ "$DRY_RUN" -eq 1 ]; then
   echo "== [dry-run] rendering Gateway API CRDs ($GATEWAY_API_DIR)"
   kubectl kustomize "$GATEWAY_API_DIR" > "$TMP_DIR/gateway-api.rendered.yaml"
@@ -106,8 +132,7 @@ if [ "$DRY_RUN" -eq 1 ]; then
       # shellcheck disable=SC1090
       . "$TMP_DIR/$comp/meta.env"
       echo "== [dry-run] rendering $RELEASE_NAMESPACE/$RELEASE_NAME ($CHART_URL:$CHART_VERSION)"
-      helm template "$RELEASE_NAME" "$CHART_URL" \
-        --version "$CHART_VERSION" \
+      helm template "$RELEASE_NAME" "$CHART_FILE" \
         --namespace "$RELEASE_NAMESPACE" \
         --include-crds \
         --values "$TMP_DIR/$comp/values.yaml" > "$TMP_DIR/$comp/manifest.rendered.yaml"
@@ -170,8 +195,7 @@ kubectl wait --for=condition=Established \
   # shellcheck disable=SC1091
   . "$TMP_DIR/cilium/meta.env"
   echo "== 2/4 Bootstrapping Cilium ($RELEASE_NAMESPACE/$RELEASE_NAME @ $CHART_VERSION)"
-  helm upgrade --install "$RELEASE_NAME" "$CHART_URL" \
-    --version "$CHART_VERSION" \
+  helm upgrade --install "$RELEASE_NAME" "$CHART_FILE" \
     --namespace "$RELEASE_NAMESPACE" \
     --values "$TMP_DIR/cilium/values.yaml"
   kubectl -n "$RELEASE_NAMESPACE" rollout status daemonset/cilium --timeout=5m
@@ -186,8 +210,7 @@ kubectl wait --for=condition=Ready nodes --all --timeout=5m
   # shellcheck disable=SC1091
   . "$TMP_DIR/coredns/meta.env"
   echo "== 3/4 Bootstrapping CoreDNS ($RELEASE_NAMESPACE/$RELEASE_NAME @ $CHART_VERSION)"
-  helm upgrade --install "$RELEASE_NAME" "$CHART_URL" \
-    --version "$CHART_VERSION" \
+  helm upgrade --install "$RELEASE_NAME" "$CHART_FILE" \
     --namespace "$RELEASE_NAMESPACE" \
     --values "$TMP_DIR/coredns/values.yaml"
   kubectl -n "$RELEASE_NAMESPACE" rollout status deployment/coredns --timeout=5m
@@ -197,8 +220,7 @@ kubectl wait --for=condition=Ready nodes --all --timeout=5m
   # shellcheck disable=SC1091
   . "$TMP_DIR/flux-operator/meta.env"
   echo "== 4/4 Bootstrapping Flux Operator ($RELEASE_NAMESPACE/$RELEASE_NAME @ $CHART_VERSION)"
-  helm upgrade --install "$RELEASE_NAME" "$CHART_URL" \
-    --version "$CHART_VERSION" \
+  helm upgrade --install "$RELEASE_NAME" "$CHART_FILE" \
     --namespace "$RELEASE_NAMESPACE" \
     --create-namespace \
     --values "$TMP_DIR/flux-operator/values.yaml"

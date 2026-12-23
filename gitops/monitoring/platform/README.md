@@ -17,13 +17,18 @@ placeholder on a closed local port, so nothing is delivered until it is set:
 sops gitops/monitoring/platform/alertmanager-secrets.yaml   # phone-url: https://ntfy.sh/<topic>?template=alertmanager
 ```
 
-Test the path end to end with a synthetic alert (expires after 5 minutes):
+After Flux applies the Secret, open a local port-forward in one terminal:
 
 ```bash
-kubectl -n monitoring port-forward svc/vmalertmanager-victoria-metrics-k8s-stack 9093 &
-curl -s -XPOST localhost:9093/api/v2/alerts -H 'Content-Type: application/json' -d \
-  "[{\"labels\":{\"alertname\":\"DeliveryTest\",\"severity\":\"critical\"},\"endsAt\":\"$(date -u -v+5M +%FT%TZ)\"}]"
+kubectl -n monitoring port-forward svc/vmalertmanager-victoria-metrics-k8s-stack 9093
 ```
+
+From the repository root in another terminal, run `scripts/test-alert-delivery.sh`
+(Python 3 and curl). It sends a uniquely named critical alert that expires after
+five minutes. An accepted POST proves the API received it. Confirm the same
+`DeliveryTest_…` ID at the configured receiver after the 30-second group wait,
+then stop the port-forward. If it never arrives, check for silences or inhibition
+and inspect Alertmanager's webhook failures.
 
 Logging pipeline rules are in `../logging/alert-rules.yaml`.
 
@@ -60,6 +65,16 @@ Alloy uses `Recreate` because its one PVC contains WAL and file positions. Grafa
 also uses `Recreate` for its SQLite PVC. `ReadWriteOnce` restricts nodes, not the
 number of writers on one node. These updates intentionally trade a short outage
 for exclusive storage access; Alloy configuration-only changes still hot-reload.
+
+On an empty Grafana database, the first GitHub login creates the account
+(`auth.github.allow_sign_up: true`). Only GitHub account ID 17823566
+(`stefanf81`; an ID, because a renamed login can be claimed by someone else) gets a role;
+`role_attribute_strict` rejects every other GitHub account before a user is
+created. Never relax either role setting while sign-up is on.
+
+Grafana reads datasources once, in an init container. Keep every hand-written
+`grafana_datasource` ConfigMap in this directory so it exists before the pod
+starts, and list it in Grafana's Reloader annotation in `release.yaml`.
 
 Grafana's cookies are Secure with SameSite=Lax, preserving GitHub OAuth redirects.
 Public (externally shared) dashboards are switched off (`public_dashboards.enabled:

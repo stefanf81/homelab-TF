@@ -144,7 +144,8 @@ taskflow-app ──(applied)──────▶ monitoring (VictoriaMetrics + 
 > route targets the TaskFlow Gateway), not on `infra-configs`; `monitoring-app`
 > depends on `monitoring` (so the VMServiceScrape CRD exists before the VMServiceScrapes
 > are applied); `abuseipdb` depends on `infra-controllers` (Cilium CRDs).
-> `policy-reporter` also waits for `trivy-operator`, `reloader` also for `abuseipdb`, and
+> `policy-reporter` also waits for `trivy-operator`, `reloader` also for `abuseipdb` and
+> `monitoring`, and
 > `monitoring-logging` also for every platform Kustomization whose namespace Alloy tails
 > (full list in §4.2).
 >
@@ -176,7 +177,7 @@ taskflow-app ──(applied)──────▶ monitoring (VictoriaMetrics + 
 | `infra-configs` | `./gitops/infrastructure/configs` | 30m | ✅ | ✅ | 10m | infra-controllers |
 | `abuseipdb` | `./gitops/platform/abuseipdb` | 30m | ✅ | ✅ | 5m | infra-controllers |
 | `taskflow-app` | `./gitops/apps/taskflow` | 10m | ✅ | ✅ | 5m | infra-configs |
-| `reloader` | `./gitops/infrastructure/controllers/reloader` | 1h | ✅ | ✅ | 5m | taskflow-app *(applied)*, abuseipdb *(applied)* |
+| `reloader` | `./gitops/infrastructure/controllers/reloader` | 1h | ✅ | ✅ | 5m | taskflow-app *(applied)*, abuseipdb *(applied)*, monitoring *(applied)* |
 | `monitoring` | `./gitops/monitoring/platform` | 30m | ✅ | ✅ | 10m | infra-controllers, taskflow-app *(applied)* |
 | `monitoring-app` | `./gitops/monitoring/app` | 30m | ✅ | ✅ | 10m | monitoring |
 | `monitoring-logging` | `./gitops/monitoring/logging` | 30m | ✅ | ✅ | 10m | monitoring; *(applied)*: taskflow-app, trivy-operator, policy-reporter, hubble-ui, reloader, renovate, falco |
@@ -515,7 +516,7 @@ homelab-TF/
 │   │   ├── infra-configs.yaml       # Cilium configs + GatewayClass + deny policy
 │   │   ├── abuseipdb.yaml           # AbuseIPDB synchronizer (dependsOn infra-controllers)
 │   │   ├── taskflow.yaml            # App layer with SOPS decryption
-│   │   ├── reloader.yaml            # Stakater Reloader (dependsOn taskflow-app + abuseipdb)
+│   │   ├── reloader.yaml            # Stakater Reloader (dependsOn taskflow-app + abuseipdb + monitoring)
 │   │   ├── monitoring.yaml          # VictoriaMetrics + Grafana (SOPS-enabled)
 │   │   ├── monitoring-app.yaml      # App VMServiceScrapes + Grafana dashboards (depends on monitoring)
 │   │   ├── monitoring-logging.yaml  # Alloy + Loki (depends on monitoring, taskflow-app, platform namespaces)
@@ -533,6 +534,7 @@ homelab-TF/
 │       │   ├── namespace.yaml       # monitoring namespace
 │       │   ├── repository.yaml      # victoria-metrics-k8s-stack OCIRepository
 │       │   ├── grafana-secrets.yaml # SOPS-encrypted Grafana admin & GitHub OAuth (age-encrypted)
+│       │   ├── loki-datasource.yaml # Loki datasource; must exist before Grafana starts
 │       │   ├── release.yaml         # victoria-metrics-k8s-stack HelmRelease (tuned; sidecar folder provisioning)
 │       │   ├── network-policies.yaml # monitoring ingress default-deny + Loki cross-namespace allow
 │       │   ├── routes.yaml          # HTTPRoute for Grafana
@@ -550,7 +552,6 @@ homelab-TF/
 │       │   ├── alloy-pvc.yaml       # 1Gi Proxmox CSI PVC for Alloy WAL and file positions
 │       │   ├── alloy-release.yaml   # Grafana Alloy Deployment (WAF logs, app logs, abuseipdb, 12 platform namespaces, Hubble flow file)
 │       │   ├── loki-release.yaml    # Grafana Loki (monolithic, 10Gi PVC, 30-day retention, no gateway)
-│       │   ├── loki-datasource.yaml # Loki datasource auto-provisioned in Grafana
 │       │   ├── dashboards/          # Falco, Trivy, WAF, access-log, rate-limit, Logging pipeline dashboards
 │       │   │                        # (standalone JSON + configMapGenerator + SOURCE.md)
 │       │   ├── repositories.yaml    # loki and alloy OCIRepositories
@@ -604,7 +605,7 @@ The architectural limits below are the headline items; [`BACKLOG.md`](BACKLOG.md
 |------|-------------|------|
 | Multi-node HA | Single k3s node | Add worker nodes via additional Proxmox VMs |
 | Backend scaling | Intentionally single replica | Local SSE connections and the current database connection budget are not multi-replica safe; add distributed event fan-out and connection pooling before autoscaling. |
-| Backup strategy | None configured in this repo. The VM's root disk (k3s datastore) is only protected from accidental `tofu destroy` by `prevent_destroy`; Proxmox CSI attaches PVC disks with `backup=0`, so a VM backup would not include Postgres, Grafana or VictoriaMetrics data | Scheduled vzdump/PBS VM backups to a target off the host SSD, plus `pg_dump`/CSI backups for Postgres (REL-02) |
+| Backup strategy | An encrypted PostgreSQL backup command and [restore procedure](DISASTER_RECOVERY.md) are in Git; the off-host schedule and recovery drill still need to be activated. The VM's root disk (k3s datastore) is protected from accidental `tofu destroy` by `prevent_destroy`; Proxmox CSI attaches PVC disks with `backup=0`, so a VM backup excludes them | Activate off-host database backups and add off-host VM and other PVC backups (REL-02) |
 | Alerting | Partial: vmalert sends to one VMAlertmanager, which delivers critical and `notify="true"` alerts (logging pipeline rules) to a webhook whose URL is still a placeholder; no dead-man's switch, Flux notification `Alert`s or external probe | Set the receiver URL, add the remaining rules and a dead-man's switch (REL-01) |
 | Egress control | Only the two WAFs, `abuseipdb-sync` and Renovate have egress allow-lists; every other pod (backend, data tier, monitoring, …) has unrestricted egress | Per-namespace egress policies (SEC-04) |
 | k3s hardening | API audit logging is enabled; `secrets-encryption` is not. No cluster-managed node reboot or [K3s upgrade](NODE_HOST_TUNING.md#38-manual-k3s-patch-upgrade-and-rollback) automation. | SEC-02, REL-08 |

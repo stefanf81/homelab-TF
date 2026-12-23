@@ -111,9 +111,43 @@ flux reconcile kustomization infra-configs -n flux-system
 flux reconcile kustomization falco -n flux-system
 flux reconcile kustomization abuseipdb -n flux-system
 flux reconcile kustomization trivy-operator -n flux-system
+```
+
+### Initialize database roles on an empty PostgreSQL volume
+
+Flux starts reconciling `taskflow-app` automatically. PostgreSQL can become
+ready while the backend waits for its database roles. The initial `taskflow-app`
+reconciliation may time out; set up the roles before waiting for that layer.
+Run from the same Git revision as Flux, with `SOPS_AGE_KEY_FILE` set:
+
+```bash
+kubectl -n taskflow get deploy postgres-db
+kubectl -n taskflow rollout status deploy/postgres-db --timeout=5m
+scripts/postgres/apply-roles.sh --bootstrap
+```
+
+If the PostgreSQL Deployment has not been created yet, wait for the first apply
+of `taskflow-app` and try again. Watch `kubectl -n taskflow logs deploy/taskflow-backend`
+for Flyway to finish migrating (use `--previous` on the pod if the container has
+restarted). The backend runtime login is intentionally disabled during this step.
+Once migrations have succeeded:
+
+```bash
+scripts/postgres/apply-roles.sh
+kubectl -n taskflow rollout status deploy/taskflow-backend --timeout=5m
+```
+
+For a restored database containing Flyway history, skip `--bootstrap`. See
+[PostgreSQL role setup](../docs/SEC03_DB_ROLES.md#empty-database) for details and
+[disaster recovery](../docs/DISASTER_RECOVERY.md#restore-drill) for restoring an
+archive into an empty database before the backend starts.
+
+### Finish reconciling the layers
+
+```bash
 flux reconcile kustomization taskflow-app -n flux-system
-flux reconcile kustomization reloader -n flux-system
 flux reconcile kustomization monitoring -n flux-system
+flux reconcile kustomization reloader -n flux-system
 flux reconcile kustomization monitoring-app -n flux-system
 flux reconcile kustomization kyverno-policies -n flux-system
 flux reconcile kustomization policy-reporter -n flux-system
@@ -122,6 +156,17 @@ flux reconcile kustomization renovate -n flux-system
 flux reconcile kustomization renovate-job -n flux-system
 flux reconcile kustomization monitoring-logging -n flux-system
 ```
+
+For an existing cluster upgrading from the layout where `monitoring` owns
+`VMRule/apiserver-dashboard` and `VMRule/container-memory`, annotate both live
+rules with `kustomize.toolkit.fluxcd.io/prune: disabled` **before** Flux receives
+the move to `monitoring-app`. This avoids a gap in rule evaluation while Flux
+hands over ownership. Once `flux tree kustomization monitoring-app -n flux-system`
+lists both rules and `monitoring` no longer lists them, remove the annotation.
+
+`ConfigMap/taskflow-waf-loki-datasource` moved the other way, from
+`monitoring-logging` to `monitoring`. It needs no annotation: `monitoring-logging`
+waits for `monitoring`, which has taken ownership by then.
 
 ## 5. Verify
 

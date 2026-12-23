@@ -71,9 +71,12 @@ BEGIN
   IF NOT has_schema_privilege('taskflow_migrator', 'public', 'CREATE') THEN
     RAISE EXCEPTION 'taskflow_migrator cannot create in public';
   END IF;
-  IF (SELECT count(*) FROM pg_default_acl a
+  IF (SELECT count(DISTINCT (a.defaclobjtype, p.privilege_type))
+      FROM pg_default_acl a CROSS JOIN LATERAL aclexplode(a.defaclacl) p
       WHERE a.defaclrole = 'taskflow_migrator'::regrole AND a.defaclnamespace = 'public'::regnamespace
-        AND a.defaclobjtype IN ('r', 'S')) <> 2 THEN
+        AND p.grantee = 'taskflow_app'::regrole
+        AND ((a.defaclobjtype = 'r' AND p.privilege_type IN ('SELECT', 'INSERT', 'UPDATE', 'DELETE'))
+          OR (a.defaclobjtype = 'S' AND p.privilege_type IN ('USAGE', 'SELECT')))) <> 6 THEN
     RAISE EXCEPTION 'default privileges for taskflow_migrator are incomplete';
   END IF;
 

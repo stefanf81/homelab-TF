@@ -15,7 +15,7 @@ pre-commit:
 
     - name: yaml-json-syntax
       glob: "*.{yaml,yml,json}"
-      run: ruby scripts/check-syntax.rb {staged_files}
+      run: ruby scripts/check-syntax.rb --staged {staged_files}
 
     - name: tofu-fmt
       glob: "*.{tf,tftest.hcl}"
@@ -24,8 +24,9 @@ pre-commit:
 
     - name: gofmt
       glob: "*.go"
-      run: test -z "$(gofmt -l {staged_files})"
-      fail_text: "Run: gofmt -w on the listed files (gofmt -l shows them)"
+      # gofmt reports a syntax error on stderr only, so its exit status counts too.
+      run: files="$(gofmt -l {staged_files})" && { echo "$files"; test -z "$files"; }
+      fail_text: "Fix any syntax error, then run gofmt -w on the listed files"
 
     - name: actionlint
       glob: ".github/workflows/*.{yaml,yml}"

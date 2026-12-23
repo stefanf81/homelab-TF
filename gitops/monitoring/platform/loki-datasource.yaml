@@ -2,6 +2,10 @@
 # (label `grafana_datasource: "1"`). The stable uid `loki` is referenced by the
 # dashboard `lokiDatasource` template variables. Dashboards live in
 # gitops/monitoring/logging/dashboards (see SOURCE.md there).
+#
+# Kept with Grafana, not with Loki: Grafana collects datasources once, in an init
+# container, and Reloader ignores newly created ConfigMaps. On a new cluster this
+# must exist before the Grafana pod does. Loki itself may arrive later.
 apiVersion: v1
 kind: ConfigMap
 metadata:

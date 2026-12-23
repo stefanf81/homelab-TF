@@ -38,6 +38,12 @@ temporary port-forwards to VMSingle, Loki and (with --grafana) Grafana. Pass
 --vm-url/--loki-url/--grafana-url to use existing endpoints instead, and
 --no-kubectl to skip the checks that read Kubernetes objects.
 
+--grafana and --grafana-url need credentials in the environment: GRAFANA_TOKEN (a
+service account token with the Viewer role, created in the Grafana UI), or
+GRAFANA_BASIC_AUTH=user:pass while HTTP basic auth is switched on for break glass.
+The script never reads the grafana-admin Secret: Grafana has basic auth off, so
+those credentials would be rejected anyway.
+
 Exit status: 1 if any check FAILs or any dashboard query ERRORs, else 0.
 """
 
@@ -50,6 +56,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -67,7 +74,7 @@ DASHBOARD_DIRS = [
 WAF_MANIFESTS = sorted((REPO / "gitops/apps/taskflow").glob("*waf*.yaml"))
 
 # Datasource defaults, as provisioned in gitops/monitoring/platform/release.yaml
-# (VictoriaMetrics, jsonData.timeInterval) and logging/loki-datasource.yaml (loki).
+# (VictoriaMetrics, jsonData.timeInterval) and platform/loki-datasource.yaml (loki).
 SCRAPE_INTERVAL_S = 30
 VM_UIDS = {"VictoriaMetrics", "${datasource}", "$datasource"}
 LOKI_UIDS = {"loki", "${lokiDatasource}", "$lokiDatasource"}
@@ -721,8 +728,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--vm-url", help="VMSingle base URL incl. /vmsingle (default: port-forward)")
     ap.add_argument("--loki-url", help="Loki base URL (default: port-forward)")
-    ap.add_argument("--grafana", action="store_true", help="also check Grafana provisioning (port-forward + admin secret)")
-    ap.add_argument("--grafana-url", help="Grafana base URL; auth from GRAFANA_TOKEN, GRAFANA_BASIC_AUTH=user:pass or the admin secret")
+    ap.add_argument("--grafana", action="store_true", help="also check Grafana provisioning (port-forward; needs GRAFANA_TOKEN)")
+    ap.add_argument("--grafana-url", help="Grafana base URL; auth from GRAFANA_TOKEN or GRAFANA_BASIC_AUTH=user:pass")
     ap.add_argument("--spoof-url", help="public site URL to send one spoofed request to (opt-in)")
     ap.add_argument("--spoof-wait", type=int, default=300, help="seconds to wait for the spoof request's WAF log line")
     ap.add_argument("--range", default="6h", help="time range for the query sweep (default 6h)")
@@ -731,7 +738,8 @@ def main():
     ap.add_argument("--slow", type=float, default=15.0,
                     help="warn about sweep queries slower than this many seconds (default 15, half of "
                          "Grafana's 30s VictoriaMetrics datasource timeout)")
-    ap.add_argument("--no-kubectl", action="store_true", help="skip checks that read Kubernetes objects")
+    ap.add_argument("--no-kubectl", action="store_true", help="skip checks that read Kubernetes objects "
+                    "(endpoints without a --*-url still use a kubectl port-forward)")
     ap.add_argument("--skip-sweep", action="store_true", help="skip the per-panel query sweep")
     ap.add_argument("--verbose", action="store_true", help="print every query, including those with data")
     ap.add_argument("--no-color", action="store_true")
@@ -744,9 +752,21 @@ def main():
     bad = [r for r in ranges if not parse_duration(r)]
     if bad or not ranges:
         ap.error(f"invalid range(s) {bad or ranges!r}")
-    if not args.no_kubectl or not (args.vm_url and args.loki_url):
-        if subprocess.run(["kubectl", "version", "--client"], capture_output=True).returncode != 0:
-            ap.error("kubectl is required (or pass --vm-url, --loki-url and --no-kubectl)")
+    grafana_auth = None
+    if args.grafana or args.grafana_url:
+        token, basic = os.environ.get("GRAFANA_TOKEN"), os.environ.get("GRAFANA_BASIC_AUTH")
+        if token:
+            grafana_auth = f"Bearer {token}"
+        elif basic:
+            grafana_auth = "Basic " + base64.b64encode(basic.encode()).decode()
+        else:
+            ap.error("--grafana/--grafana-url need GRAFANA_TOKEN (or GRAFANA_BASIC_AUTH=user:pass) in the environment")
+    # What still needs kubectl: a port-forward per missing URL, and the object checks.
+    avoidable = [flag for flag, needed in (("--vm-url", not args.vm_url), ("--loki-url", not args.loki_url),
+                                           ("--grafana-url", args.grafana and not args.grafana_url),
+                                           ("--no-kubectl", not args.no_kubectl)) if needed]
+    if avoidable and not shutil.which("kubectl"):
+        ap.error(f"kubectl not found; install it or also pass {', '.join(avoidable)}")
     report = Report(color=sys.stdout.isatty() and not args.no_color)
 
     with contextlib.ExitStack() as stack:
@@ -763,17 +783,7 @@ def main():
         if args.grafana or args.grafana_url:
             base = args.grafana_url or stack.enter_context(
                 port_forward("monitoring", "svc/victoria-metrics-k8s-stack-grafana", 80))
-            token, basic = os.environ.get("GRAFANA_TOKEN"), os.environ.get("GRAFANA_BASIC_AUTH")
-            if token:
-                auth = f"Bearer {token}"
-            elif basic:
-                auth = "Basic " + base64.b64encode(basic.encode()).decode()
-            else:
-                secret = kubectl_json("-n", "monitoring", "get", "secret", "grafana-admin")["data"]
-                user = base64.b64decode(secret["admin-user"]).decode()
-                password = base64.b64decode(secret["admin-password"]).decode()
-                auth = "Basic " + base64.b64encode(f"{user}:{password}".encode()).decode()
-            grafana_checks(report, base.rstrip("/"), auth)
+            grafana_checks(report, base.rstrip("/"), grafana_auth)
 
         if args.spoof_url:
             spoof_check(report, vm, loki, args.spoof_url, args.spoof_wait)

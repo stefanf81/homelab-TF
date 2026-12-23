@@ -26,6 +26,24 @@ class DashboardValidationTest < Minitest::Test
       "datasource" => { "type" => "loki", "uid" => "loki" } }
   end
 
+  def test_units_match_the_query_scale
+    cpu = "rate(process_cpu_seconds_total[5m])"
+    mean = "sum(rate(x_seconds_sum[5m])) / sum(rate(x_seconds_count[5m]))"
+    { ["opm", "sum(rate(x_total[5m]))"] => 1, ["opm", "sum(rate(x_total[5m])) * 60"] => 0, ["opm", "x_failing"] => 0,
+      ["opm", "60 * rate(x_total[5m])"] => 0, ["opm", "sum(60 * rate(x_total[5m]))"] => 0,
+      ["opm", "rate(x_total[5m]) * 600"] => 1, ["opm", "rate(x_total[5m]) / 60"] => 1, ["opm", "rate(x_total[5m]) / 60 * y"] => 1,
+      ["percent", "clamp_max(#{cpu}, 100)"] => 1, ["percent", "#{cpu} > 100"] => 1, ["percent", "#{cpu} / 100"] => 1,
+      ["percent", "100 - (avg(#{cpu}) * 100)"] => 0, ["ms", "x_seconds * 1000.5"] => 1,
+      ["ms", mean] => 1, ["ms", "1000 * x"] => 0, ["s", mean] => 0,
+      ["percent", cpu] => 1, ["percent", "#{cpu} * 100"] => 0, ["percent", "100 * #{cpu}"] => 0, ["percentunit", cpu] => 0 }
+      .each do |(unit, expression), count|
+      prometheus = panel(1).merge("datasource" => { "type" => "prometheus", "uid" => "vm" },
+                                  "fieldConfig" => { "defaults" => { "unit" => unit } },
+                                  "targets" => [{ "refId" => "A", "expr" => expression }])
+      assert_equal count, errors([prometheus]).length, "#{unit}: #{expression}"
+    end
+  end
+
   def with_yaml_documents(*documents)
     Tempfile.create(["dashboard-validation-", ".yaml"]) do |file|
       documents.each { |document| file.write(YAML.dump(document)) }

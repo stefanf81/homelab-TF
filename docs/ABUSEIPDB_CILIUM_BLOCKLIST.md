@@ -159,10 +159,13 @@ GET /api/v2/blacklist?plaintext=true&limit=…   (Accept: text/plain)
 * Every apiserver request is bounded by `ABUSEIPDB_HTTP_TIMEOUT`, and a whole
   synchronization by 15 minutes, so a hung call cannot hold the sink lock that
   the per-minute stale check needs.
-* One synchronization reads the CIDR group once and writes it once (the copy
-  from the read is reused; a stale copy is rejected by its `resourceVersion` and
-  re-read). The Cloudflare last-success timestamp is a small JSON merge patch
-  with the same precondition, not a second full write.
+* One synchronization normally reads and writes the CIDR group once. On a
+  `resourceVersion` conflict the synchronizer re-reads it, preserves unrelated
+  metadata, and discards a prepared list if another writer changed the entries
+  or last-success timestamp. A stale clear rechecks the persisted timestamp
+  before retrying. A group created after the synchronizer found none counts as
+  such a change. The Cloudflare last-success timestamp is a small JSON merge
+  patch with the same version precondition.
 * The feed download is capped at 64 bytes per `ABUSEIPDB_LIMIT` entry (1 MiB
   minimum, 64 MiB maximum). The CIDR group is a single object (~19 bytes per
   entry, ~190 KiB at 10k); one above the API server's 3 MiB request limit
@@ -177,7 +180,8 @@ GET /api/v2/blacklist?plaintext=true&limit=…   (Accept: text/plain)
   response is never applied.
 * `abuseipdb.io/last-success` (Cilium) and
   `abuseipdb.io/cloudflare-last-success` are stored on the CIDR group, so feed
-  age survives pod restarts: at startup the synchronizer republishes the
+  age survives pod restarts: on the first successful read, even if the startup
+  read failed, the synchronizer republishes the
   `*_last_success_timestamp_seconds` and `*_feed_age_seconds` gauges from these
   annotations, even when the first synchronization afterwards fails (for
   example because the daily blacklist quota is spent).
@@ -188,7 +192,11 @@ GET /api/v2/blacklist?plaintext=true&limit=…   (Accept: text/plain)
   `*_feed_stale` metric is visible on the dashboard. The check runs every
   minute but never while a synchronization is writing the sinks; a clear that
   fails is retried after 1m, 2m, 4m, … up to every 30m. The Cloudflare clear
-  only empties the list; it does not depend on the WAF rule check.
+  only empties the list; it does not depend on the WAF rule check. It first
+  re-reads the persisted Cloudflare timestamp and leaves the list alone if
+  another writer refreshed it, or (until a retry succeeds) if the CIDR group
+  cannot be read. Cloudflare offers no version precondition, so run only one
+  synchronizer per list.
 * The shrink guard (`ABUSEIPDB_MAX_SHRINK_PERCENT`) protects a **fresh** list
   against a truncated response. Once the current list is older than
   `ABUSEIPDB_MAX_STALE_AGE`, a smaller list that passed every other check is
@@ -210,7 +218,9 @@ Cloudflare actually blocked:
   `LOKI_PUSH_URL` as `{job="cloudflare-firewall"}`. Labels are bounded; client
   IPs stay in the log body and are parsed at query time.
 * A window only advances after **both** the API fetch and the Loki push
-  succeed, so a failure is retried and covered by the next poll. Recovery
+  succeed, so a failure is retried and covered by the next poll. A response
+  without the configured zone is a failure (`reason="authz"`), not an empty
+  window. Recovery
   windows are capped at `CLOUDFLARE_FIREWALL_MAX_WINDOW` (24h). A window ends
   two minutes before the poll, a margin for Cloudflare's analytics ingestion
   (events recorded late would otherwise fall into an already collected
@@ -265,6 +275,22 @@ Cloudflare actually blocked:
 The exception and protected-range lists live in `abuseipdb-sync-files` and are
 re-read on every cycle, so Git edits apply without a restart (Reloader only rolls
 the Deployment on `abuseipdb-sync-config` or `abuseipdb-sync` Secret changes).
+The paths set by `ABUSEIPDB_EXCEPTIONS_FILE` and `ABUSEIPDB_PROTECTED_FILE` are
+required. Without those settings, the default files are optional until first
+loaded. If a required file disappears or is invalid, the synchronizer skips the
+feed download and keeps its last valid filters. Existing stale-feed policy still
+applies. Use an empty file to deliberately remove all entries from a filter.
+
+The Deployment uses `Recreate` so an image or configuration rollout does not
+overlap two writers to the Cloudflare list. If the first Flux reconciliation
+rejects the strategy change because the live Deployment still has
+`spec.strategy.rollingUpdate`, clear it together with the type change, then
+reconcile:
+
+```bash
+kubectl -n abuseipdb patch deployment abuseipdb-sync --type=merge \
+  -p '{"spec":{"strategy":{"type":"Recreate","rollingUpdate":null}}}'
+```
 
 ### Metrics
 
@@ -605,7 +631,7 @@ remaining references), then delete the leftover runtime objects manually:
 | Envoy 403 for everyone | CCNP references the group but group is misconfigured; check `cilium-dbg policy get` and the group contents |
 | Group owned by something else | Synchronizer refuses to overwrite a group without `app.kubernetes.io/managed-by=abuseipdb-sync` |
 | Cloudflare rule does not block | Rule disabled, expression drifted, or another zone rule skips/challenges first; check the entry point ruleset order |
-| `cloudflare_firewall_collector_errors_total{reason="authz"}` | Token lacks `Zone Analytics: Read` (edit the token; value unchanged) |
+| `cloudflare_firewall_collector_errors_total{reason="authz"}` | Token lacks `Zone Analytics: Read` (edit the token; value unchanged), or `CLOUDFLARE_ZONE_ID` is wrong |
 | `...{reason="loki"}` / push timeout | The push goes to the Loki pod on port **3100**; both the `abuseipdb-sync-egress` policy and the monitoring namespace's `allow-abuseipdb-sync-to-loki` must name that pod and port; check `kubectl -n monitoring get cnp allow-abuseipdb-sync-to-loki -o yaml` and `LOKI_PUSH_URL` |
 | `...{reason="http"}` on the collector | GraphQL response shape changed (all fields are strings); check the error text — it now includes the JSON decode error |
 | Cloudflare list append fails with "maximum number of items" | Account is at the 10,000-item free-plan cap; the sink never exceeds `CLOUDFLARE_MAX_ENTRIES`, so this only happens during manual testing |

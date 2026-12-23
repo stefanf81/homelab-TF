@@ -82,7 +82,7 @@ begin
 
   alloy = documents("gitops/monitoring/logging/alloy-release.yaml").first.dig("spec", "values", "alloy", "configMap", "content")
   assert(alloy.scan(/^\s*url\s*=\s*"([^"]+)"/).flatten == ["#{loki_url}/loki/api/v1/push"], "Alloy must push to the Loki Service directly")
-  datasource = YAML.safe_load(resource(documents("gitops/monitoring/logging/loki-datasource.yaml"), "ConfigMap", "taskflow-waf-loki-datasource")
+  datasource = YAML.safe_load(resource(documents("gitops/monitoring/platform/loki-datasource.yaml"), "ConfigMap", "taskflow-waf-loki-datasource")
     .fetch("data").fetch("loki-datasource.yaml")).fetch("datasources").find { |d| d["uid"] == "loki" }
   assert(datasource.fetch("url") == loki_url, "the Grafana Loki datasource must query the Loki Service directly")
   abuseipdb = resource(documents("gitops/platform/abuseipdb/config.yaml"), "ConfigMap", "abuseipdb-sync-config").fetch("data")

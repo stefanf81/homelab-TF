@@ -22,7 +22,26 @@ def resource(documents, kind, name)
     raise "rendered #{kind}/#{name} not found"
 end
 
+def build(path)
+  output, error, status = Open3.capture3("kubectl", "kustomize", File.join(ROOT, path))
+  assert(status.success?, "kubectl kustomize #{path} failed: #{error}")
+  YAML.load_stream(output).compact
+end
+
 begin
+  cluster = build("gitops/clusters/taskflow")
+  platform = resource(cluster, "Kustomization", "monitoring").fetch("spec")
+  app = resource(cluster, "Kustomization", "monitoring-app").fetch("spec")
+  assert(platform["wait"] == true && app.fetch("dependsOn").any? { |dep| dep == { "name" => "monitoring" } },
+         "monitoring-app must wait for monitoring to install the VictoriaMetrics CRDs")
+  platform_docs = build(platform.fetch("path"))
+  resource(platform_docs, "HelmRelease", "victoria-metrics-k8s-stack")
+  assert(platform_docs.none? { |doc| doc["apiVersion"].start_with?("operator.victoriametrics.com/") },
+         "the monitoring platform cannot apply custom resources from the CRDs it installs")
+  app_docs = build(app.fetch("path"))
+  %w[apiserver-dashboard container-memory].each { |name| resource(app_docs, "VMRule", name) }
+  puts "  OK Flux monitoring: VictoriaMetrics rules are applied after the platform CRDs"
+
   alloy_release, alloy = render("gitops/monitoring/logging/alloy-release.yaml", "gitops/monitoring/logging/repositories.yaml")
   assert(alloy_release.dig("spec", "upgrade", "serverSideApply") == "disabled", "Alloy strategy migration requires strategic merge, not SSA")
   deployment = resource(alloy, "Deployment", "alloy")
@@ -82,10 +101,60 @@ begin
   grafana = resource(stack, "Deployment", "#{name}-grafana")
   assert(grafana.dig("spec", "strategy", "type") == "Recreate", "SQLite PVC must not have overlapping Grafana writers")
   assert(!grafana.dig("spec", "strategy").key?("rollingUpdate"), "Grafana Recreate must not retain rollingUpdate fields")
+  grafana_pod = grafana.dig("spec", "template", "spec")
+  grafana_namespace = grafana.dig("metadata", "namespace")
+  grafana_sa = resource(stack, "ServiceAccount", grafana_pod.fetch("serviceAccountName"))
+  assert(grafana_sa.dig("metadata", "namespace") == grafana_namespace, "Grafana must use its service account in monitoring")
+  assert(grafana_pod["automountServiceAccountToken"] == true, "Grafana provisioning containers need Kubernetes API credentials")
+
+  bindings = (stack + platform_docs).select do |doc|
+    %w[RoleBinding ClusterRoleBinding].include?(doc["kind"]) && doc.fetch("subjects", []).any? do |subject|
+      subject["kind"] == "ServiceAccount" && subject["name"] == grafana_pod["serviceAccountName"] &&
+        (subject["namespace"] || doc.dig("metadata", "namespace")) == grafana_namespace
+    end
+  end
+  binding = resource(bindings, "RoleBinding", "grafana-provisioning")
+  assert(bindings == [binding] && binding.dig("metadata", "namespace") == grafana_namespace,
+         "Grafana must have only the namespaced provisioning binding")
+  assert(binding.dig("roleRef", "kind") == "Role", "Grafana provisioning must bind a namespaced Role")
+  role = resource(platform_docs, "Role", binding.dig("roleRef", "name"))
+  assert(role.dig("metadata", "namespace") == grafana_namespace &&
+         role.fetch("rules") == [{ "apiGroups" => [""], "resources" => ["configmaps"], "verbs" => %w[get list watch] }],
+         "Grafana provisioning may only read ConfigMaps in monitoring")
+
+  dashboard_sidecar = grafana_pod.fetch("containers").find { |c| c["name"] == "grafana-sc-dashboard" }
+  datasource_init = grafana_pod.fetch("initContainers").find { |c| c["name"] == "grafana-init-sc-datasources" }
+  [dashboard_sidecar, datasource_init].each do |container|
+    assert(container, "Grafana needs the dashboard sidecar and the datasource init container")
+    env = container.fetch("env").to_h { |entry| [entry["name"], entry["value"]] }
+    assert(env["RESOURCE"] == "configmap" && env["NAMESPACE"] == grafana_namespace,
+           "#{container.fetch('name')} must discover only ConfigMaps in monitoring")
+  end
+  # Grafana collects datasources once, before it starts, and Reloader ignores new
+  # ConfigMaps: each hand-written one must be applied together with the release.
+  resource(platform_docs, "ConfigMap", "taskflow-waf-loki-datasource")
+  other_docs = %w[monitoring-app monitoring-logging].flat_map do |layer|
+    build(resource(cluster, "Kustomization", layer).dig("spec", "path"))
+  end
+  late = other_docs.select { |doc| doc.dig("metadata", "labels", "grafana_datasource") }
+  assert(late.empty?, "datasource ConfigMaps must be in the monitoring platform layer: #{late.map { |doc| doc.dig('metadata', 'name') }}")
+  reloader = resource(cluster, "Kustomization", "reloader").fetch("spec")
+  reloader_release = resource(build(reloader.fetch("path")), "HelmRelease", "reloader")
+  assert(reloader_release.dig("spec", "values", "reloader", "namespaces").include?(grafana_namespace), "Reloader must watch monitoring")
+  assert(reloader.fetch("dependsOn").any? { |dep| dep["name"] == "monitoring" && dep["readyExpr"].to_s.include?("inventory") },
+         "Reloader needs the monitoring namespace to exist, not a healthy monitoring stack")
+  puts "  OK Grafana provisioning: dashboard and datasource containers read only ConfigMaps in monitoring"
+
   ini = resource(stack, "ConfigMap", "#{name}-grafana").fetch("data").fetch("grafana.ini")
   security = ini[/^\[security\]\n(.*?)(?=^\[|\z)/m, 1].to_s
   assert(security.match?(/^cookie_secure = true$/), "Grafana HTTPS cookies must be Secure")
   assert(security.match?(/^cookie_samesite = lax$/), "GitHub OAuth requires a compatible SameSite policy")
+  github = ini[/^\[auth\.github\]\n(.*?)(?=^\[|\z)/m, 1].to_s
+  assert(github.match?(/^allow_sign_up = true$/), "an empty Grafana database needs GitHub sign-up; no other login is enabled")
+  assert(github.match?(/^role_attribute_strict = true$/) &&
+         github.include?("role_attribute_path = [to_string(id)=='17823566'][0] && 'GrafanaAdmin'\n") &&
+         !github.match?(/^(org_mapping|skip_org_role_sync) = /),
+         "GitHub sign-up is only safe while the strict role rule admits a single account ID")
   metrics = ini[/^\[metrics\]\n(.*?)(?=^\[|\z)/m, 1].to_s
   assert(metrics.match?(/^enabled = false$/), "Grafana /metrics is reachable through the public HTTPRoute; keep it off (or authenticated)")
   assert(stack.none? { |d| d["kind"] == "VMServiceScrape" && d.dig("metadata", "name") == "#{name}-grafana" }, "do not scrape a disabled Grafana /metrics endpoint")

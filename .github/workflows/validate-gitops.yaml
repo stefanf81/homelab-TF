@@ -13,6 +13,8 @@ on:
       - 'gitops/**'
       - 'scripts/bootstrap-foundation.sh'
       - 'scripts/validate-gitops.sh'
+      - 'scripts/postgres/**'
+      - 'tests/postgres/**'
       - 'scripts/check-tool-versions.sh'
       - 'scripts/check-observability-config.rb'
       - 'scripts/tool-versions.sh'
@@ -32,6 +34,8 @@ on:
       - 'gitops/**'
       - 'scripts/bootstrap-foundation.sh'
       - 'scripts/validate-gitops.sh'
+      - 'scripts/postgres/**'
+      - 'tests/postgres/**'
       - 'scripts/check-tool-versions.sh'
       - 'scripts/check-observability-config.rb'
       - 'scripts/tool-versions.sh'
@@ -94,7 +98,13 @@ jobs:
         run: scripts/check-sourceignore.sh
 
       - name: Dry-run fresh-cluster foundation bootstrap
-        run: scripts/bootstrap-foundation.sh --dry-run
+        # A temporary directory with a space: the script sources paths it generates.
+        run: |
+          mkdir -p "$RUNNER_TEMP/boot strap"
+          TMPDIR="$RUNNER_TEMP/boot strap" scripts/bootstrap-foundation.sh --dry-run
+
+      - name: Test that a failed decryption never reaches the database restore
+        run: tests/postgres/restore-test.sh
 
       - name: Check telemetry and security filter boundaries
         run: ruby scripts/check-observability-config.rb

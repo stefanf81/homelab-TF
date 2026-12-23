@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -396,6 +397,11 @@ func (f *fakeCCGServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
+		if r.Method == http.MethodPost && f.obj != nil {
+			w.WriteHeader(http.StatusConflict)
+			_ = json.NewEncoder(w).Encode(map[string]any{"kind": "Status", "apiVersion": "v1", "status": "Failure", "reason": "AlreadyExists", "code": 409})
+			return
+		}
 		if r.Method == http.MethodPut && f.obj != nil {
 			sent, _ := obj["metadata"].(map[string]any)["resourceVersion"].(string)
 			if sent != f.obj["metadata"].(map[string]any)["resourceVersion"] {
@@ -528,6 +534,9 @@ func TestShrinkGuardRejectsWhileCurrentListIsFresh(t *testing.T) {
 
 func TestShrinkGuardBypassedWhenCurrentListIsStale(t *testing.T) {
 	app, ccg, feedCalls := shrinkScenario(t, 25*time.Hour)
+	// Simulate a failed startup read: this synchronization is the first
+	// chance to recover the persisted timestamp.
+	app.lastSuccess = time.Time{}
 	if err := app.syncOnce(context.Background()); err != nil {
 		t.Fatalf("syncOnce: %v", err)
 	}
@@ -539,6 +548,106 @@ func TestShrinkGuardBypassedWhenCurrentListIsStale(t *testing.T) {
 	}
 	if time.Since(app.lastSuccess) > time.Minute {
 		t.Fatal("lastSuccess not refreshed by the accepted sync")
+	}
+}
+
+func TestStaleTickRecoversTimestampsWithoutSync(t *testing.T) {
+	app, ccg, feedCalls := shrinkScenario(t, 25*time.Hour)
+	app.lastSuccess = time.Time{}
+	ctx := context.Background()
+	if err := app.ccg.MergeAnnotations(ctx, "abuseipdb", map[string]string{
+		annotationCloudflareOK: time.Now().Add(-30 * time.Hour).UTC().Format(time.RFC3339),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	app.staleTick(ctx)
+	if app.lastSuccess.IsZero() || app.cfLastSuccess.IsZero() {
+		t.Fatal("age tick did not recover persisted timestamps")
+	}
+	if got := ccg.entries(t); got != 0 || !app.staleCleared {
+		t.Fatalf("age tick did not clear the recovered stale list: %d entries", got)
+	}
+	if got := feedCalls.Load(); got != 0 {
+		t.Fatalf("age tick spent %d feed requests", got)
+	}
+}
+
+func TestStaleClearDoesNotOverwriteConcurrentRefresh(t *testing.T) {
+	app, ccg, _ := shrinkScenario(t, 25*time.Hour)
+	ctx := context.Background()
+	state, err := app.ccg.Get(ctx, "abuseipdb") // cache the stale version
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.recoverGroupState(state, time.Now())
+	other := &CIDRGroupClient{client: app.ccg.client, log: app.log}
+	fresh := time.Now().UTC().Truncate(time.Second)
+	if _, err := other.Apply(ctx, "abuseipdb", state.Prefixes, fresh); err != nil {
+		t.Fatal(err)
+	}
+
+	app.staleTick(ctx)
+	if got := ccg.entries(t); got != len(state.Prefixes) || app.staleCleared {
+		t.Fatalf("stale clear overwrote the refreshed group: %d entries", got)
+	}
+	if !app.lastSuccess.Equal(fresh) {
+		t.Fatalf("last success = %v, want the concurrent writer's %v", app.lastSuccess, fresh)
+	}
+}
+
+func TestApplyDoesNotReplayListAfterConcurrentRefresh(t *testing.T) {
+	app, ccg, _ := shrinkScenario(t, 25*time.Hour)
+	ctx := context.Background()
+	if _, err := app.ccg.Get(ctx, "abuseipdb"); err != nil {
+		t.Fatal(err)
+	}
+	other := &CIDRGroupClient{client: app.ccg.client, log: app.log}
+	fresh := mustPrefixes(t, "45.33.33.1/32\n45.33.33.2/32")
+	if _, err := other.Apply(ctx, "abuseipdb", fresh, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := app.ccg.Apply(ctx, "abuseipdb", mustPrefixes(t, "45.33.32.1/32"), time.Now()); !errors.Is(err, errCIDRGroupChanged) {
+		t.Fatalf("want rejection of a list computed against an older snapshot, got %v", err)
+	}
+	if got := ccg.entries(t); got != len(fresh) {
+		t.Fatalf("previous writer's list has %d entries, want %d", got, len(fresh))
+	}
+}
+
+func TestSyncSkipsFeedWhenLoadedProtectionDisappears(t *testing.T) {
+	app, _, feedCalls := syncScenario(t, 0)
+	file := app.cfg.ProtectedFile
+	protected := []byte("45.33.32.0/24\n")
+	if err := os.WriteFile(file, protected, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.reloadFilters(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.syncOnce(context.Background()); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("want missing filter error, got %v", err)
+	}
+	if got := feedCalls.Load(); got != 0 {
+		t.Fatalf("sync fetched feed %d times without the protected ranges", got)
+	}
+	if err := os.WriteFile(file, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.syncOnce(context.Background()); err != nil {
+		t.Fatalf("sync after restoring the filter as an empty file: %v", err)
+	}
+}
+
+func TestLoadConfigRejectsExplicitMissingFilter(t *testing.T) {
+	t.Setenv("ABUSEIPDB_API_KEY", "synthetic")
+	t.Setenv("ABUSEIPDB_PROTECTED_FILE", filepath.Join(t.TempDir(), "missing-cidrs.txt"))
+	if _, err := LoadConfig(); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("want an error for an explicitly configured missing file, got %v", err)
 	}
 }
 
@@ -790,8 +899,14 @@ func TestStaleCachedGroupIsRereadOnConflict(t *testing.T) {
 		ann["other.example/keep"] = "yes"
 	}
 	bump()
-	if _, err := app.ccg.Apply(ctx, "abuseipdb", mustPrefixes(t, "45.33.32.1/32"), time.Now(), time.Time{}); err != nil {
+	if _, err := app.ccg.Apply(ctx, "abuseipdb", mustPrefixes(t, "45.33.32.1/32"), time.Now()); err != nil {
 		t.Fatalf("Apply after a concurrent change: %v", err)
+	}
+	ccg.mu.Lock()
+	annotation := ccg.obj["metadata"].(map[string]any)["annotations"].(map[string]any)["other.example/keep"]
+	ccg.mu.Unlock()
+	if annotation != "yes" {
+		t.Fatal("Apply discarded another controller's annotation")
 	}
 	bump()
 	if err := app.ccg.MergeAnnotations(ctx, "abuseipdb", map[string]string{annotationCloudflareOK: "2026-11-20T00:00:00Z"}); err != nil {
@@ -843,8 +958,83 @@ func TestApplyRejectsOversizedGroupBeforeWriting(t *testing.T) {
 	for i := range 200000 {
 		huge = append(huge, netip.PrefixFrom(netip.AddrFrom4([4]byte{45, byte(i >> 16), byte(i >> 8), byte(i)}), 32))
 	}
-	_, err := ccg.Apply(context.Background(), "abuseipdb", huge, time.Now(), time.Time{})
+	_, err := ccg.Apply(context.Background(), "abuseipdb", huge, time.Now())
 	if err == nil || !strings.Contains(err.Error(), "lower ABUSEIPDB_LIMIT") {
 		t.Fatalf("want a size error, got %v", err)
+	}
+}
+
+// A sync that found no group must not overwrite one created during its feed
+// download: the shrink guard never saw that list.
+func TestSyncDoesNotOverwriteConcurrentlyCreatedGroup(t *testing.T) {
+	app, ccg, feedCalls := shrinkScenario(t, time.Minute)
+	ctx := context.Background()
+	created := ccg.obj
+	ccg.obj = nil
+	app.lastSuccess = time.Time{}
+	feed := app.feed.http.Transport
+	app.feed.http.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		ccg.mu.Lock()
+		ccg.obj = created
+		ccg.mu.Unlock()
+		if feed == nil {
+			feed = http.DefaultTransport
+		}
+		return feed.RoundTrip(r)
+	})
+
+	if err := app.syncOnce(ctx); !errors.Is(err, errCIDRGroupChanged) {
+		t.Fatalf("want rejection of a list computed against a missing group, got %v", err)
+	}
+	if got := ccg.entries(t); got != 200 || feedCalls.Load() != 1 {
+		t.Fatalf("created group has %d entries (feed calls %d), want its 200", got, feedCalls.Load())
+	}
+	if app.lastSuccess.IsZero() {
+		t.Fatal("the other writer's last success was not recovered")
+	}
+}
+
+func TestStaleCloudflareClearRechecksPersistedFreshness(t *testing.T) {
+	app, flaky, _ := syncScenario(t, 0)
+	app.cfg.StaleBehavior = staleBehaviorFailOpen
+	ctx := context.Background()
+	cf := &statefulCloudflare{items: []string{"198.51.100.7"}}
+	srv := httptest.NewServer(cf)
+	defer srv.Close()
+	app.cf = testCloudflareClient(t, srv, 0)
+	app.groupStateKnown = true
+	app.cfLastSuccess = time.Now().Add(-25 * time.Hour)
+
+	// Unverifiable age: keep the list and back off.
+	flaky.n.Store(1)
+	app.staleTick(ctx)
+	if n, _ := cf.state(); n != 1 || app.staleCFCleared || app.cfClearRetry.failures != 1 {
+		t.Fatalf("list cleared without verifying its age: items=%d cleared=%v", n, app.staleCFCleared)
+	}
+	app.cfClearRetry.reset()
+
+	// Another writer refreshed the list.
+	other := &CIDRGroupClient{client: app.ccg.client, log: app.log}
+	persist := func(ts time.Time) {
+		t.Helper()
+		if err := other.MergeAnnotations(ctx, "abuseipdb", map[string]string{annotationCloudflareOK: ts.UTC().Format(time.RFC3339)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	persist(time.Now())
+	app.staleTick(ctx)
+	if n, _ := cf.state(); n != 1 || app.staleCFCleared {
+		t.Fatalf("cleared a list another writer refreshed: items=%d", n)
+	}
+	if age := time.Since(app.cfLastSuccess); age > time.Minute {
+		t.Fatalf("persisted freshness not recovered (age %s)", age)
+	}
+
+	// Verified stale: clear.
+	persist(time.Now().Add(-25 * time.Hour))
+	app.cfLastSuccess = time.Now().Add(-26 * time.Hour)
+	app.staleTick(ctx)
+	if n, _ := cf.state(); n != 0 || !app.staleCFCleared {
+		t.Fatalf("stale list kept: items=%d", n)
 	}
 }
