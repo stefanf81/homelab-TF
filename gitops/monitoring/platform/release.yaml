@@ -382,7 +382,7 @@ spec:
         type: Recreate
       image:
         # renovate: datasource=docker depName=grafana/grafana
-        tag: 13.4.0
+        tag: 13.4.1
       persistence:
         enabled: true
         storageClassName: proxmox-csi
