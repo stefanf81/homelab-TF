@@ -9,7 +9,7 @@ Reference for tuning and maintaining the Taskflow Caddy+Coraza WAF deployments.
 | Frontend Caddyfile + Coraza | `gitops/apps/taskflow/frontend-waf.yaml` (ConfigMap) | Main Caddyfile with inline Coraza directives |
 | Backend Caddyfile + Coraza | `gitops/apps/taskflow/backend-waf.yaml` (ConfigMap) | Main Caddyfile with inline Coraza directives |
 | Frontend exclusions | Same ConfigMap, key `frontend-exclusions.conf` | Empty until false positives are found |
-| Backend exclusions | Same ConfigMap, key `backend-exclusions.conf` | Empty until false positives are found |
+| Backend exclusions | Same ConfigMap, key `backend-exclusions.conf` | Rule 942521 ignores only the JSON password field on `POST /api/v1/auth/login` with no query string |
 | Rate-limit zones | Same ConfigMap, key `rate-limit.conf` | Per-client HTTP rate-limit zones imported by Caddyfile |
 | Coraza base config | Image: `/usr/share/coraza/coraza.conf-recommended` | Coraza's recommended configuration (`CORAZA_CONF_VERSION` in the image Dockerfile) |
 | CRS setup + rules | Image: `/usr/share/coraza/crs/crs-setup.conf.example`, `/usr/share/coraza/crs/rules/*.conf` | OWASP CRS (`CRS_VERSION` in the image Dockerfile) |

@@ -208,8 +208,14 @@ data:
         }
     }
   backend-exclusions.conf: |
-    # No backend CRS exclusions are configured initially.
-    # Add only request-scoped exclusions after observing a legitimate false positive.
+    # CRS 4.25.3 rule 942521 matches legitimate passwords in the login corpus.
+    # Match the exact URI so a query argument cannot share the excluded ARGS key.
+    SecRule REQUEST_URI "@streq /api/v1/auth/login" \
+        "id:1000101,phase:2,pass,nolog,t:none,chain"
+        SecRule REQUEST_METHOD "@streq POST" \
+            "t:none,chain"
+            SecRule REQBODY_PROCESSOR "@streq JSON" \
+                "t:none,ctl:ruleRemoveTargetById=942521;ARGS:json.password"
   rate-limit.conf: |
     # API zone: at most 300 requests per 60s per real client IP, IPv6 grouped
     # per /64. A long-lived SSE connection counts as one event, so
