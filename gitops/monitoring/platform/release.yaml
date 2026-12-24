@@ -331,7 +331,9 @@ spec:
           cpu: 50m
           memory: 64Mi
         limits:
-          memory: 128Mi
+          # 128Mi -> 256Mi (2026-12-24): cold starts on 12-18 and 12-22 peaked at
+          # 110Mi and 115Mi; steady use is 50-85Mi.
+          memory: 256Mi
       # Leader election off: the operator renewed its Lease every 2s (~0.45 writes/s
       # to k3s's SQLite datastore, which wrote ~59 GB/day to the only NVMe,
       # 2026-11-03, docs/NODE_HOST_TUNING.md §4.5), and it has no retry-period flag
