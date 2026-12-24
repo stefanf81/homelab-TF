@@ -3,7 +3,7 @@
 # The Caddy version is the tag of the builder image below (its FROM line is the
 # single place; the build workflow reads the image tag from it).
 # renovate: datasource=go depName=github.com/corazawaf/coraza-caddy/v2
-ARG CORAZA_CADDY_VERSION=v2.7.0
+ARG CORAZA_CADDY_VERSION=v2.7.1
 # github.com/mholt/caddy-ratelimit has no tagged release with ipv4_prefix/
 # ipv6_prefix, disable_metrics, or the metrics re-registration fix, so it is
 # pinned to an immutable commit (post-dates the Caddy 2.11.4 release). Not
@@ -39,7 +39,7 @@ ARG CRS_VERSION=v4.25.2
 # coraza-caddy): the file may use directives a newer engine introduced.
 # renovate: datasource=go depName=github.com/corazawaf/coraza-coreruleset/coraza/v3
 ARG CORAZA_CONF_VERSION=v3.8.2
-ARG IMAGE_REVISION=r24
+ARG IMAGE_REVISION=r25
 
 # Tag and digest, like the runtime image below: the tag alone is rebuilt in
 # place (new Go patch release, Alpine updates), so the same Dockerfile could
