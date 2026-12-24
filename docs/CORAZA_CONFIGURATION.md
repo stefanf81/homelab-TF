@@ -20,7 +20,7 @@ All `Include` lines are plain filesystem paths: `/usr/share/coraza/...` comes fr
 
 | Pin (image `Dockerfile`) | Go module | Current | Line |
 |---|---|---|---|
-| `CRS_VERSION` | `github.com/corazawaf/coraza-coreruleset/lts/v4` | v4.25.2 | CRS 4.25 LTS: security and regression backports only, quarterly, until Q3 2027 |
+| `CRS_VERSION` | `github.com/corazawaf/coraza-coreruleset/lts/v4` | v4.25.3 | CRS 4.25 LTS: security and regression backports only, quarterly, until Q3 2027 |
 | `CORAZA_CONF_VERSION` | `github.com/corazawaf/coraza-coreruleset/coraza/v3` | v3.8.1 | `coraza.conf-recommended` of the Coraza engine the connector compiles in |
 
 - Renovate tracks both (`# renovate: datasource=go` above each `ARG`) and bumps `IMAGE_REVISION`, in a `WAF rule set` PR of their own that is **never automerged**, LTS patch releases included. The image build runs the behaviour tests, including the false-positive regression test below; read the PR against the CRS release notes and the test output, then merge. A new image is then proposed for both Deployments.
