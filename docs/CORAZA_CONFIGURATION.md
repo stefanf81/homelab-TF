@@ -9,7 +9,7 @@ Reference for tuning and maintaining the Taskflow Caddy+Coraza WAF deployments.
 | Frontend Caddyfile + Coraza | `gitops/apps/taskflow/frontend-waf.yaml` (ConfigMap) | Main Caddyfile with inline Coraza directives |
 | Backend Caddyfile + Coraza | `gitops/apps/taskflow/backend-waf.yaml` (ConfigMap) | Main Caddyfile with inline Coraza directives |
 | Frontend exclusions | Same ConfigMap, key `frontend-exclusions.conf` | Empty until false positives are found |
-| Backend exclusions | Same ConfigMap, key `backend-exclusions.conf` | Empty until false positives are found |
+| Backend exclusions | Same ConfigMap, key `backend-exclusions.conf` | Rule 942521 ignores only the JSON password field on `POST /api/v1/auth/login` with no query string |
 | Rate-limit zones | Same ConfigMap, key `rate-limit.conf` | Per-client HTTP rate-limit zones imported by Caddyfile |
 | Coraza base config | Image: `/usr/share/coraza/coraza.conf-recommended` | Coraza's recommended configuration (`CORAZA_CONF_VERSION` in the image Dockerfile) |
 | CRS setup + rules | Image: `/usr/share/coraza/crs/crs-setup.conf.example`, `/usr/share/coraza/crs/rules/*.conf` | OWASP CRS (`CRS_VERSION` in the image Dockerfile) |
@@ -20,7 +20,7 @@ All `Include` lines are plain filesystem paths: `/usr/share/coraza/...` comes fr
 
 | Pin (image `Dockerfile`) | Go module | Current | Line |
 |---|---|---|---|
-| `CRS_VERSION` | `github.com/corazawaf/coraza-coreruleset/lts/v4` | v4.25.2 | CRS 4.25 LTS: security and regression backports only, quarterly, until Q3 2027 |
+| `CRS_VERSION` | `github.com/corazawaf/coraza-coreruleset/lts/v4` | v4.25.3 | CRS 4.25 LTS: security and regression backports only, quarterly, until Q3 2027 |
 | `CORAZA_CONF_VERSION` | `github.com/corazawaf/coraza-coreruleset/coraza/v3` | v3.8.1 | `coraza.conf-recommended` of the Coraza engine the connector compiles in |
 
 - Renovate tracks both (`# renovate: datasource=go` above each `ARG`) and bumps `IMAGE_REVISION`, in a `WAF rule set` PR of their own that is **never automerged**, LTS patch releases included. The image build runs the behaviour tests, including the false-positive regression test below; read the PR against the CRS release notes and the test output, then merge. A new image is then proposed for both Deployments.

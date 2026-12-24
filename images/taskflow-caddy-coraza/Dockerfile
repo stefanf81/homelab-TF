@@ -34,12 +34,12 @@ ARG OTEL_SDK_VERSION=v1.48.0
 # the latest line instead, switch the module to .../crs/v4 here and in the
 # RUN step below (its files are named @owasp_crs and @crs-setup.conf.example).
 # renovate: datasource=go depName=github.com/corazawaf/coraza-coreruleset/lts/v4
-ARG CRS_VERSION=v4.25.2
+ARG CRS_VERSION=v4.25.3
 # Keep on the minor of the Coraza engine the connector compiles in (go.mod of
 # coraza-caddy): the file may use directives a newer engine introduced.
 # renovate: datasource=go depName=github.com/corazawaf/coraza-coreruleset/coraza/v3
 ARG CORAZA_CONF_VERSION=v3.8.2
-ARG IMAGE_REVISION=r25
+ARG IMAGE_REVISION=r26
 
 # Tag and digest, like the runtime image below: the tag alone is rebuilt in
 # place (new Go patch release, Alpine updates), so the same Dockerfile could

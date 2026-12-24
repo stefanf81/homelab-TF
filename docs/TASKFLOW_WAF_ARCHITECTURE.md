@@ -58,7 +58,7 @@ Audit logs, access logs (including rate-limit 429s), and Coraza records from the
 |-----------|-----------|---------|---------|
 | Caddy | `taskflow` | 2.11.9 | HTTP server + reverse proxy |
 | Coraza (`coraza-caddy` plugin) | `taskflow` | v2.6.2 (plugin version) | WAF engine (OWASP ModSecurity compatible) |
-| OWASP CRS | `taskflow` | v4.25.2 (4.25 LTS line; files in the image, `CRS_VERSION`) | Core Rule Set for attack detection |
+| OWASP CRS | `taskflow` | v4.25.3 (4.25 LTS line; files in the image, `CRS_VERSION`) | Core Rule Set for attack detection |
 | caddy-ratelimit | `taskflow` | commit `5625512f24` | Sliding-window per-client HTTP rate limiting (429) |
 | Alloy | `monitoring` | 1.16.0 (chart) | Log collection agent |
 | Loki | `monitoring` | 21.4.1 (chart) | Log aggregation and storage |
