@@ -42,16 +42,26 @@ spec:
           - --leader-election-lease-duration=60s
           - --leader-election-renew-deadline=40s
           - --leader-election-retry-period=15s
+        # Sidecar limits: 14d peaks 62-67Mi at node start, ~15Mi steady (2026-12-24).
+        resources:
+          limits:
+            memory: 128Mi
       provisioner:
         args:
           - --leader-election-lease-duration=60s
           - --leader-election-renew-deadline=40s
           - --leader-election-retry-period=15s
+        resources:
+          limits:
+            memory: 128Mi
       resizer:
         args:
           - --leader-election-lease-duration=60s
           - --leader-election-renew-deadline=40s
           - --leader-election-retry-period=15s
+        resources:
+          limits:
+            memory: 128Mi
     # Chart ships no requests/limits for the node plugin; cap it on the shared node.
     node:
       plugin:
@@ -61,6 +71,15 @@ spec:
             memory: 64Mi
           limits:
             memory: 256Mi
+      driverRegistrar:
+        resources:
+          limits:
+            memory: 128Mi
+    # Liveness probe sidecar of both the controller and the node plugin.
+    livenessprobe:
+      resources:
+        limits:
+          memory: 128Mi
     existingConfigSecret: proxmox-csi-config
     storageClass:
       - name: proxmox-csi
