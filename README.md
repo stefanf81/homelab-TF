@@ -30,7 +30,7 @@ You also need access to a **Proxmox VE 9.x** host (8.x is end of life) with an A
 - `.sourceignore` – Keeps everything but `gitops/` out of the Flux source artifact (`scripts/check-sourceignore.sh` proves every Flux path still renders the same).
 - `tests/` – Repository tests outside the Flux tree: `*.tftest.hcl` (`tofu test`, plan-only, mocked Proxmox provider; also `modules/proxmox/tests/`) and `tests/monitoring/` (dashboard, Alloy, Loki and monitoring-config validators, see its README).
 - `gitops/` – Declarative Flux v2 manifests:
-  - `gitops/infrastructure/controllers` – Gateway API CRDs (`v1.6.3`), Cilium v1.20.5, cert-manager, CoreDNS, Proxmox CSI, Kyverno, Falco, Trivy Operator, Reloader, Flux Operator.
+  - `gitops/infrastructure/controllers` – Gateway API CRDs (`v1.6.3`), Cilium v1.20.6, cert-manager, CoreDNS, Proxmox CSI, Kyverno, Falco, Trivy Operator, Reloader, Flux Operator.
   - `gitops/infrastructure/configs` – Cilium LB IP pool (`192.168.50.200-250`) and L2 announcement policy, `GatewayClass`, Let's Encrypt ClusterIssuers, `PriorityClass/taskflow-critical`, Hubble pod-network isolation, and the AbuseIPDB ingress deny policy.
   - `gitops/platform` – Policy Reporter + `oauth2-proxy`, Hubble UI `oauth2-proxy`, AbuseIPDB synchronizer, Renovate Operator + scheduled job.
   - `gitops/apps/taskflow` – Spring Boot 4.1.1 backend, Angular 22 frontend, Caddy+Coraza WAFs, PostgreSQL 19, Redis 8.10, Jaeger.

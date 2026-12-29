@@ -316,7 +316,8 @@ nohup kubectl port-forward -n kube-system svc/hubble-relay 4244:80 &
 
 ### Hubble CLI version mismatch warning
 
-**Cause**: CLI version older than the Cilium/Hubble relay version (Cilium 1.20.5).
+**Cause**: The CLI is older than the Hubble Relay shipped with the
+[pinned Cilium chart](../gitops/infrastructure/controllers/cilium/repository.yaml).
 
 **Fix**: Update CLI:
 ```bash

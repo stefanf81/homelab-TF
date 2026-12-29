@@ -81,7 +81,7 @@ module.proxmox ──(outputs k3s_node_ip, k3s_node_build_id)──▶ module.k3
 
 ### 3.1 Runtime
 - **Distribution**: k3s (single-node cluster)
-- **CNI**: Cilium v1.20.5 with `kubeProxyReplacement: true` (eBPF-based, no kube-proxy)
+- **CNI**: Cilium v1.20.6 with `kubeProxyReplacement: true` (eBPF-based, no kube-proxy)
 - **Storage**: Proxmox CSI (dynamic VM virtual disk provisioning)
 
 ### 3.2 Cilium Configuration (`gitops/infrastructure/controllers/cilium/release.yaml`)
@@ -476,7 +476,7 @@ homelab-TF/
 │   ├── infrastructure/
 │   │   ├── flux-instance/           # FluxInstance CR managed by Flux Operator
 │   │   ├── controllers/             # HelmRelease + OCIRepository/HelmRepository for platform add-ons
-│   │   │   ├── cilium/release.yaml  # Cilium v1.20.5 (eBPF, Gateway API, L2 announcements)
+│   │   │   ├── cilium/release.yaml  # Cilium v1.20.6 (eBPF, Gateway API, L2 announcements)
 │   │   │   ├── cert-manager/        # cert-manager HelmRelease (v1.21.3) with Let's Encrypt certificate automation
 │   │   │   ├── coredns/             # CoreDNS HelmRelease (v1.50.8) — replaces K3s packaged addon
 │   │   │   ├── proxmox-csi/         # Proxmox CSI driver (dynamic storage provisioning)
@@ -607,6 +607,6 @@ The architectural limits below are the headline items; [`BACKLOG.md`](BACKLOG.md
 | Backend scaling | Intentionally single replica | Local SSE connections and the current database connection budget are not multi-replica safe; add distributed event fan-out and connection pooling before autoscaling. |
 | Backup strategy | An encrypted PostgreSQL backup command and [restore procedure](DISASTER_RECOVERY.md) are in Git; the off-host schedule and recovery drill still need to be activated. The VM's root disk (k3s datastore) is protected from accidental `tofu destroy` by `prevent_destroy`; Proxmox CSI attaches PVC disks with `backup=0`, so a VM backup excludes them | Activate off-host database backups and add off-host VM and other PVC backups (REL-02) |
 | Alerting | Partial: vmalert sends to one VMAlertmanager, which delivers critical and `notify="true"` alerts (logging pipeline rules) to a webhook whose URL is still a placeholder; no dead-man's switch, Flux notification `Alert`s or external probe | Set the receiver URL, add the remaining rules and a dead-man's switch (REL-01) |
-| Egress control | Only the two WAFs, `abuseipdb-sync` and Renovate have egress allow-lists; every other pod (backend, data tier, monitoring, …) has unrestricted egress | Per-namespace egress policies (SEC-04) |
+| Egress control | Both WAFs, both metrics exporters, `abuseipdb-sync` and Renovate have egress allow-lists. PostgreSQL, Redis and Jaeger cannot initiate outbound connections. Other workloads, including the backend, frontend and `cloudflare-ddns`, still have unrestricted egress; there is no cluster-wide baseline. | Per-namespace egress policies (SEC-04) |
 | k3s hardening | API audit logging is enabled; `secrets-encryption` is not. No cluster-managed node reboot or [K3s upgrade](NODE_HOST_TUNING.md#38-manual-k3s-patch-upgrade-and-rollback) automation. | SEC-02, REL-08 |
 

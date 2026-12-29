@@ -56,14 +56,15 @@ Publishing does not deploy: both WAF Deployments pin `<tag>@sha256:<digest>`
 pin; it can also be copied by hand from the build summary's `image:` line. Flux
 image automation does not manage this image (only `taskflow-frontend`/`taskflow-backend`).
 
-ConfigMap-only changes do not trigger the build
-workflow, so a second workflow ("Validate WAF config and dashboards") runs
-`tests/validate-configs.sh` on changes to `gitops/apps/taskflow/*-waf.yaml`, the
-dashboards and their kustomization, the Loki datasource, the Loki, Alloy and
+ConfigMap-only changes do not trigger the build workflow, so "Validate WAF config
+and dashboards" runs `images/taskflow-caddy-coraza/tests/validate-configs.sh`
+on changes to `gitops/apps/taskflow/*-waf.yaml`, the dashboards and their
+kustomization, the Loki datasource, the Loki, Alloy and
 repository releases, `gitops/monitoring/app/**`, the Grafana sidecar config in
 `platform/release.yaml`, the validators themselves and other inputs (see the workflow's `paths:`);
 it validates the unmodified Caddyfiles and every dashboard JSON. A third workflow
-("Validate WAF behaviour", `validate-waf-behaviour.yaml`) runs `tests/run-tests.sh`
+("Validate WAF behaviour", `validate-waf-behaviour.yaml`) runs
+`images/taskflow-caddy-coraza/tests/run-tests.sh`
 against the images the Deployments pin when `*-waf.yaml` or the tests change.
 Run them locally with:
 
@@ -201,7 +202,7 @@ pseudo-IPv4 value, which changes the resolved identity and defeats the IPv6
 `/64` grouping. "Off" (the default) or "Add Header" is fine. Also confirm no
 Worker or Transform Rule rewrites `X-Forwarded-For`.
 
-### Stage 0 — the peer address (already recorded: `10.42.0.148/32`)
+### Stage 0: Verify the Envoy peer address
 
 The Caddyfile resolves the visitor from `X-Forwarded-For`, right-to-left,
 skipping trusted hops. Every Gateway request arrives from the node's

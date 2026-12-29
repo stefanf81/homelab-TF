@@ -69,6 +69,11 @@ restored; Flyway must not initialize the target first.
    archive timestamp, elapsed restore time, and whether the targets were met.
    Repeat after a database major upgrade, backup key rotation, or destination change.
 
+For a replacement node, complete the [bootstrap verification](../gitops/FLUX_BOOTSTRAP.md#5-verify)
+before resuming normal traffic. Use [WAF runbook Stage 0](TASKFLOW_WAF_RUNBOOK.md#stage-0-verify-the-envoy-peer-address)
+to check the Envoy peer address and Stage 1 to update both WAFs if the address
+changed. Always verify client-IP attribution on both routes using Stage 2.
+
 Off-host backups of the VM and other PVCs, point-in-time database recovery,
 and whole-cluster restore testing remain tracked under
 [REL-02](BACKLOG.md#reliability).

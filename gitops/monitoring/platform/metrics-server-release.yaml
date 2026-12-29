@@ -24,8 +24,6 @@ spec:
     remediation:
       retries: 3
       remediateLastFailure: true
-  # Single-node k3s: kubelets serve a self-signed cert, so metrics-server must
-  # skip kubelet TLS verification.
   values:
     # RBAC is managed explicitly in metrics-server-rbac.yaml (reliable on k3s);
     # disable the chart copy so there is only one owner.

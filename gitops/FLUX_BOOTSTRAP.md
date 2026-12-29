@@ -168,8 +168,18 @@ Flux apply it, then move the object in a later commit. Do not set it with
 ```bash
 kubectl get pods -A
 kubectl get gateway,httproute -A
-kubectl get secret -n taskflow db-secret backend-secret redis-secret redis-acl-secret taskflow-jwt-keys cloudflare-secret
+kubectl get secret -n taskflow \
+  db-secret backend-secret redis-secret redis-acl-secret taskflow-jwt-keys cloudflare-secret \
+  taskflow-db-app taskflow-db-migrator taskflow-db-exporter ghcr-pull-secret
+kubectl get secret -n kyverno ghcr-pull-secret
 ```
+
+On a new or replacement node, verify the Envoy source address with
+[WAF runbook Stage 0](../docs/TASKFLOW_WAF_RUNBOOK.md#stage-0-verify-the-envoy-peer-address).
+If it differs from the trusted peer in Git, follow Stage 1 to update both WAFs
+and wait for their rollouts. Before resuming normal traffic, follow Stage 2:
+send requests from different external clients through both public routes and
+verify that each WAF logs the corresponding client address as `client_ip`.
 
 ## 6. Image automation (`:latest` digest pinning) — critical gotchas
 

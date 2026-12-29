@@ -153,8 +153,8 @@ It asserts:
   (the edge proxy reports a `X-Test-Client` value to simulate the IPv6 client);
 - Coraza still blocks a SQLi probe in the same fixed image.
 
-`tests/validate-configs.sh` is a separate, substitution-free check used by the
-"Validate WAF config and dashboards" workflow: it validates the ConfigMaps'
+`images/taskflow-caddy-coraza/tests/validate-configs.sh` is a separate, substitution-free
+check used by the "Validate WAF config and dashboards" workflow: it validates the ConfigMaps'
 **unmodified** Caddyfiles (real trusted list and zones) and every provisioned
 dashboard JSON, so ConfigMap-only changes are covered even though they do not
 trigger the image build. The image workflow runs the suite on every PR that
