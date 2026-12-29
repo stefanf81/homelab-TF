@@ -3,10 +3,15 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"reflect"
 	"testing"
 	"time"
 
@@ -47,6 +52,55 @@ func TestAggregateFirewallEvents(t *testing.T) {
 	}
 	if groups[0].Path != "/a" {
 		t.Fatalf("expected first path to be sampled, got %q", groups[0].Path)
+	}
+}
+
+func TestAggregateFirewallEventsIsDeterministic(t *testing.T) {
+	// One IP hits multiple hosts/rules in the same minute; the sort must be a
+	// total order so truncation at firewallLokiBatchLimit is reproducible.
+	var events []cfFirewallEvent
+	for i := 0; i < 8; i++ {
+		events = append(events, cfFirewallEvent{
+			Action: "block", Source: "firewallCustom", ClientIP: "192.0.2.10",
+			RuleID: fmt.Sprintf("r%d", i%2), Host: fmt.Sprintf("host%d.example", i/2),
+			Path: "/a", Datetime: "2026-09-19T10:00:30Z",
+		})
+	}
+	want := aggregateFirewallEvents(events)
+	for range 20 {
+		got := aggregateFirewallEvents(events)
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("aggregation order varied across runs:\n got: %+v\nwant: %+v", got, want)
+		}
+	}
+	// A '|' in Host must not merge distinct groups.
+	withPipe := []cfFirewallEvent{
+		{Action: "block", Source: "s", ClientIP: "192.0.2.1", RuleID: "r", Host: "a|b", Datetime: "2026-09-19T10:00:00Z"},
+		{Action: "block", Source: "s", ClientIP: "192.0.2.1", RuleID: "r", Host: "c|b", Datetime: "2026-09-19T10:00:00Z"},
+	}
+	if groups := aggregateFirewallEvents(withPipe); len(groups) != 2 {
+		t.Fatalf("hosts with '|' collapsed into %d groups, want 2", len(groups))
+	}
+}
+
+func TestFirewallErrorReasonClassification(t *testing.T) {
+	var netErr net.Error = &net.OpError{Op: "dial", Err: os.ErrDeadlineExceeded}
+	cases := []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"canceled", context.Canceled, "canceled"},
+		{"deadline", context.DeadlineExceeded, "timeout"},
+		{"network timeout", fmt.Errorf("dial: %w", netErr), "timeout"},
+		{"reset", errors.New("connection reset"), "network"},
+		{"graphql", &cloudflareGraphQLError{message: "bad query"}, "graphql"},
+		{"loki", &lokiError{status: 500}, "loki"},
+	}
+	for _, tc := range cases {
+		if got := firewallErrorReason(tc.err); got != tc.want {
+			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
+		}
 	}
 }
 

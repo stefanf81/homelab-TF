@@ -128,7 +128,7 @@ var (
 
 	metricFirewallEvents = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "cloudflare_firewall_events_total",
-		Help: "Total blocked requests collected from Cloudflare Security Events, by action and rule source.",
+		Help: "Total blocked requests aggregated into Loki groups from Cloudflare Security Events, by action and rule source; may differ from cloudflare_firewall_last_window_events when a window is truncated.",
 	}, []string{"action", "source"})
 
 	metricFirewallLastSuccess = promauto.NewGauge(prometheus.GaugeOpts{

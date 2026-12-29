@@ -37,6 +37,16 @@ func main() {
 	// Bound every apiserver request like the external HTTP clients: with the
 	// client-go default (no timeout) a hung call held the sink lock, so the
 	// per-minute stale check never ran and fail-open could not fire.
+	//
+	// Custom auth headers (AbuseIPDB's `Key`) are not stripped by Go's default
+	// cross-host redirect policy, which only removes standard sensitive headers.
+	// These APIs never redirect, so never follow one and never leak the key.
+	httpClient := &http.Client{
+		Timeout: cfg.HTTPTimeout,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
 	restConfig.Timeout = cfg.HTTPTimeout
 	dyn, err := dynamic.NewForConfig(restConfig)
 	if err != nil {
@@ -51,16 +61,16 @@ func main() {
 			apiKey:            cfg.APIKey,
 			limit:             cfg.Limit,
 			confidenceMinimum: cfg.ConfidenceMinimum,
-			http:              &http.Client{Timeout: cfg.HTTPTimeout},
+			http:              httpClient,
 			log:               logger,
 		},
 		ccg: &CIDRGroupClient{client: dyn, log: logger},
 	}
 	if cfg.CloudflareEnabled {
-		app.cf = NewCloudflareClient(cfg, &http.Client{Timeout: cfg.HTTPTimeout}, logger)
+		app.cf = NewCloudflareClient(cfg, httpClient, logger)
 	}
 	if cfg.FirewallLogEnabled {
-		app.firewall = NewFirewallCollector(cfg, &http.Client{Timeout: cfg.HTTPTimeout}, logger)
+		app.firewall = NewFirewallCollector(cfg, httpClient, logger)
 	}
 	metricBuildInfo.WithLabelValues(version).Set(1)
 
@@ -85,6 +95,9 @@ func main() {
 		Addr:              cfg.ListenAddr,
 		Handler:           mux,
 		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       60 * time.Second,
 	}
 	serverErr := make(chan error, 1)
 	go func() {
@@ -131,9 +144,35 @@ func main() {
 		// enforces it.
 	}
 
-	go app.reportFeedAge(ctx)
+	var workers sync.WaitGroup
+	startWorker := func(run func(context.Context)) {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			run(ctx)
+		}()
+	}
+	startWorker(func(ctx context.Context) {
+		app.reportFeedAge(ctx)
+	})
 	if app.firewall != nil {
-		go app.firewall.Run(ctx)
+		startWorker(app.firewall.Run)
+	}
+	shutdown := func() {
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(shutdownCtx)
+		done := make(chan struct{})
+		go func() {
+			workers.Wait()
+			close(done)
+		}()
+		select {
+		case <-done:
+		case <-shutdownCtx.Done():
+			logger.Warn("background workers did not finish before shutdown deadline")
+		}
+		logger.Info("shutting down")
 	}
 
 	logger.Info("synchronizer ready",
@@ -152,10 +191,7 @@ func main() {
 		select {
 		case <-ctx.Done():
 			timer.Stop()
-			shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			_ = srv.Shutdown(shutdownCtx)
-			cancel()
-			logger.Info("shutting down")
+			shutdown()
 			return
 		case err := <-serverErr:
 			timer.Stop()
@@ -171,10 +207,7 @@ func main() {
 	for {
 		select {
 		case <-ctx.Done():
-			shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			_ = srv.Shutdown(shutdownCtx)
-			cancel()
-			logger.Info("shutting down")
+			shutdown()
 			return
 		case err := <-serverErr:
 			logger.Error("metrics server failed", "error", err)

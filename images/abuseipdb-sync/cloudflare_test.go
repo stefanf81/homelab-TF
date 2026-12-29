@@ -3,12 +3,16 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"os"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -305,6 +309,61 @@ func TestCloudflareListItemsCursorPagination(t *testing.T) {
 	}
 	if len(got) != total {
 		t.Fatalf("want %d items across cursor pages, got %d", total, len(got))
+	}
+}
+
+func TestCloudflareListItemsCursorWithStaleTotalPages(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		cursor := r.URL.Query().Get("cursor")
+		info := map[string]any{"total_pages": 20}
+		var result []map[string]string
+		switch cursor {
+		case "":
+			result = []map[string]string{{"ip": "198.51.100.1"}, {"ip": "198.51.100.2"}}
+			info["cursors"] = map[string]string{"after": "c2"}
+		case "c2":
+			result = []map[string]string{{"ip": "198.51.100.3"}}
+			// Final cursor page; total_pages is stale and must not loop.
+		default:
+			t.Errorf("unexpected cursor %q", cursor)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "result": result, "result_info": info})
+	}))
+	defer srv.Close()
+
+	got, err := testCloudflareClient(t, srv, 0).ListItems(context.Background(), "list-1")
+	if err != nil {
+		t.Fatalf("ListItems failed: %v", err)
+	}
+	if want := []string{"198.51.100.1/32", "198.51.100.2/32", "198.51.100.3/32"}; !reflect.DeepEqual(got, mustPrefixes(t, strings.Join(want, "\n"))) {
+		t.Fatalf("items = %v, want %v", got, want)
+	}
+	if calls.Load() != 2 {
+		t.Fatalf("API calls = %d, want 2", calls.Load())
+	}
+}
+
+func TestCFErrorReason(t *testing.T) {
+	var netErr net.Error = &net.OpError{Op: "dial", Err: os.ErrDeadlineExceeded}
+	cases := []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"canceled", context.Canceled, "canceled"},
+		{"deadline", context.DeadlineExceeded, "timeout"},
+		{"network timeout", fmt.Errorf("dial: %w", netErr), "timeout"},
+		{"reset", errors.New("connection reset"), "network"},
+		{"http", &cloudflareError{status: 500}, "http"},
+		{"rate limited", &cloudflareError{status: http.StatusTooManyRequests}, "rate_limited"},
+	}
+	for _, tc := range cases {
+		if got := cfErrorReason(tc.err); got != tc.want {
+			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
+		}
 	}
 }
 

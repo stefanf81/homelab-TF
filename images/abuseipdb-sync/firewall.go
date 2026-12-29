@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
+	"os"
 	"sort"
 	"strings"
 	"time"
@@ -304,6 +306,13 @@ func firewallErrorReason(err error) string {
 	if err == nil {
 		return ""
 	}
+	if errors.Is(err, context.Canceled) {
+		return "canceled"
+	}
+	var netErr net.Error
+	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &netErr) && netErr.Timeout()) || os.IsTimeout(err) {
+		return "timeout"
+	}
 	var gqlErr *cloudflareGraphQLError
 	if errors.As(err, &gqlErr) {
 		if strings.Contains(strings.ToLower(gqlErr.message), "permission") {
@@ -321,9 +330,6 @@ func firewallErrorReason(err error) string {
 	var le *lokiError
 	if errors.As(err, &le) {
 		return "loki"
-	}
-	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
-		return "timeout"
 	}
 	return "network"
 }
@@ -346,16 +352,29 @@ type firewallGroup struct {
 // client IP, action, rule source and host. Path and user agent are sampled
 // from the first event of the group.
 func aggregateFirewallEvents(events []cfFirewallEvent) []firewallGroup {
-	index := map[string]*firewallGroup{}
+	type groupKey struct {
+		Minute   time.Time
+		Action   string
+		Source   string
+		ClientIP string
+		RuleID   string
+		Host     string
+	}
+	index := map[groupKey]*firewallGroup{}
 	for _, e := range events {
 		ts, err := time.Parse(time.RFC3339, e.Datetime)
 		if err != nil {
 			continue
 		}
 		minute := ts.UTC().Truncate(time.Minute)
-		key := strings.Join([]string{
-			e.ClientIP, e.Action, e.Source, e.RuleID, e.Host, minute.Format(time.RFC3339),
-		}, "|")
+		key := groupKey{
+			Minute:   minute,
+			Action:   e.Action,
+			Source:   e.Source,
+			ClientIP: e.ClientIP,
+			RuleID:   e.RuleID,
+			Host:     e.Host,
+		}
 		if g, ok := index[key]; ok {
 			g.Count++
 			continue
@@ -378,11 +397,31 @@ func aggregateFirewallEvents(events []cfFirewallEvent) []firewallGroup {
 	for _, g := range index {
 		groups = append(groups, *g)
 	}
+	// Total order over all fields that can differ between groups: truncation at
+	// firewallLokiBatchLimit must not depend on Go's randomized map iteration.
 	sort.Slice(groups, func(i, j int) bool {
-		if !groups[i].Minute.Equal(groups[j].Minute) {
-			return groups[i].Minute.Before(groups[j].Minute)
+		a, b := groups[i], groups[j]
+		if !a.Minute.Equal(b.Minute) {
+			return a.Minute.Before(b.Minute)
 		}
-		return groups[i].ClientIP < groups[j].ClientIP
+		for _, field := range []struct {
+			a, b string
+		}{
+			{a.ClientIP, b.ClientIP},
+			{a.Action, b.Action},
+			{a.Source, b.Source},
+			{a.RuleID, b.RuleID},
+			{a.Host, b.Host},
+			{a.Path, b.Path},
+			{a.UserAgent, b.UserAgent},
+			{a.ASN, b.ASN},
+			{a.Country, b.Country},
+		} {
+			if field.a != field.b {
+				return field.a < field.b
+			}
+		}
+		return false
 	})
 	return groups
 }

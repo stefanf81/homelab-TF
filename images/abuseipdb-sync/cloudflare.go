@@ -9,9 +9,11 @@ import (
 	"io"
 	"log/slog"
 	"math/rand"
+	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -70,6 +72,13 @@ func cfErrorReason(err error) string {
 	if err == nil {
 		return ""
 	}
+	if errors.Is(err, context.Canceled) {
+		return "canceled"
+	}
+	var netErr net.Error
+	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &netErr) && netErr.Timeout()) || os.IsTimeout(err) {
+		return "timeout"
+	}
 	var ce *cloudflareError
 	if errors.As(err, &ce) {
 		if ce.status == http.StatusTooManyRequests {
@@ -84,9 +93,6 @@ func cfErrorReason(err error) string {
 	var cfe *cloudflareConfigError
 	if errors.As(err, &cfe) {
 		return "validation"
-	}
-	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
-		return "timeout"
 	}
 	return "network"
 }
@@ -450,6 +456,7 @@ func (c *CloudflareClient) accountPath(suffix string) string {
 func (c *CloudflareClient) walk(ctx context.Context, path string, pageSize int, handle func(json.RawMessage) error) error {
 	cursor := ""
 	page := 1
+	usedCursor := false
 	for requests := 1; ; requests++ {
 		if requests > cloudflareMaxPages {
 			return fmt.Errorf("listing %s: pagination did not end after %d pages", path, cloudflareMaxPages)
@@ -475,9 +482,12 @@ func (c *CloudflareClient) walk(ctx context.Context, path string, pageSize int, 
 		}
 		if after := env.ResultInfo.Cursors.After; after != "" {
 			cursor = after
+			usedCursor = true
 			continue
 		}
-		if env.ResultInfo.TotalPages > page {
+		// Once cursor pagination is active, a stale total_pages on the final
+		// page must not re-request that cursor or fall back to page numbers.
+		if !usedCursor && env.ResultInfo.TotalPages > page {
 			page++
 			continue
 		}

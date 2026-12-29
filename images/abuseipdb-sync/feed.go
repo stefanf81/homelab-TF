@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"math/rand"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -293,7 +294,8 @@ func errorReason(err error) string {
 	if errors.As(err, &ar) {
 		err = ar.err
 	}
-	if errors.Is(err, context.DeadlineExceeded) || os.IsTimeout(err) {
+	var netErr net.Error
+	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &netErr) && netErr.Timeout()) || os.IsTimeout(err) {
 		return "timeout"
 	}
 	return "network"

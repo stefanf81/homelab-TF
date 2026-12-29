@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -163,6 +164,47 @@ func TestReadBoundedOverflowIsTyped(t *testing.T) {
 	var tooLarge *responseTooLargeError
 	if err == nil || !errors.As(err, &tooLarge) {
 		t.Fatalf("want *responseTooLargeError, got %v", err)
+	}
+}
+
+func TestFeedErrorReasonTimeout(t *testing.T) {
+	var netErr net.Error = &net.OpError{Op: "dial", Err: os.ErrDeadlineExceeded}
+	if got := errorReason(fmt.Errorf("dial: %w", netErr)); got != "timeout" {
+		t.Fatalf("errorReason = %q, want timeout", got)
+	}
+}
+
+func TestFetchDoesNotFollowCrossHostRedirect(t *testing.T) {
+	var redirected atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/steal" {
+			if r.Header.Get("Key") != "" {
+				redirected.Store(true)
+			}
+			return
+		}
+		w.Header().Set("Location", "https://evil.example/steal")
+		w.WriteHeader(http.StatusFound)
+	}))
+	defer srv.Close()
+
+	// Use the same client policy as main() (no redirects, bounded timeout).
+	client := &http.Client{
+		Timeout: time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	feed := &FeedClient{apiKey: "secret-api-key", limit: 10, http: client, log: discardLogger(), endpoint: srv.URL}
+	_, status, err := feed.Fetch(context.Background())
+	if err == nil || status != http.StatusFound {
+		t.Fatalf("status=%d err=%v, want 302 and a non-retryable HTTP error", status, err)
+	}
+	if redirected.Load() {
+		t.Fatal("cross-host redirect received the API key")
+	}
+	if reason := errorReason(err); reason != "http" {
+		t.Fatalf("errorReason = %q, want http", reason)
 	}
 }
 
