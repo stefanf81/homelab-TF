@@ -20,6 +20,8 @@ on:
       - 'scripts/tool-versions.sh'
       - 'scripts/flux-postbuild.rb'
       - 'scripts/check-sops-secrets.rb'
+      - 'scripts/taskflow-jwt-keys.rb'
+      - 'tests/taskflow-jwt-keys-test.rb'
       - 'scripts/git-index.rb'
       - 'scripts/check-postgres-major.rb'
       - 'scripts/check-sourceignore.sh'
@@ -42,6 +44,8 @@ on:
       - 'scripts/tool-versions.sh'
       - 'scripts/flux-postbuild.rb'
       - 'scripts/check-sops-secrets.rb'
+      - 'scripts/taskflow-jwt-keys.rb'
+      - 'tests/taskflow-jwt-keys-test.rb'
       - 'scripts/git-index.rb'
       - 'scripts/check-postgres-major.rb'
       - 'scripts/check-sourceignore.sh'
@@ -113,6 +117,9 @@ jobs:
 
       - name: Check that secrets are SOPS-encrypted
         run: ruby scripts/check-sops-secrets.rb
+
+      - name: Test TaskFlow JWT key format validation
+        run: ruby tests/taskflow-jwt-keys-test.rb
 
       - name: Check the PostgreSQL image against its data directory
         run: ruby scripts/check-postgres-major.rb
