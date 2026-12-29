@@ -303,7 +303,7 @@ kubectl -n abuseipdb patch deployment abuseipdb-sync --type=merge \
 
 `abuseipdb_sync_errors_total` reasons: `rate_limited` (HTTP 429), `http`
 (other HTTP status failures; `abuseipdb_last_http_status` has the status),
-`timeout`, `network`, `parse`, `validation` and `kube`. `abuseipdb_last_success_timestamp_seconds` and
+`timeout`, `canceled`, `network`, `parse`, `validation` and `kube` (`canceled` is a graceful shutdown while a call was in flight). `abuseipdb_last_success_timestamp_seconds` and
 `abuseipdb_feed_age_seconds` follow the Cilium sink (the `last-success`
 annotation and the stale-feed logic); `abuseipdb_sync_success` covers all
 enabled sinks.
@@ -312,7 +312,7 @@ Cloudflare sink: `abuseipdb_cloudflare_sync_success`, `_entries`,
 `_last_success_timestamp_seconds`, `_feed_age_seconds`, `_feed_stale`,
 `_sync_errors_total{reason}`, `_bulk_operation_pending`, `_rule_present`.
 Error reasons: `network`, `http`, `rate_limited`, `bulk`, `validation`,
-`timeout`. `_sync_success`, `_entries`, `_bulk_operation_pending` and
+`timeout`, `canceled`. `_sync_success`, `_entries`, `_bulk_operation_pending` and
 `_rule_present` are not exported until the first Cloudflare push after a pod
 start (a push only follows a successful feed download, or a startup prune of a
 newly added exception/protected range), so an unknown state
@@ -332,7 +332,9 @@ Security Events collector: `cloudflare_firewall_collector_success`,
 `cloudflare_firewall_events_total{action,source}`,
 `cloudflare_firewall_last_success_timestamp_seconds`,
 `cloudflare_firewall_last_window_events`,
-`cloudflare_firewall_truncated_windows_total`.
+`cloudflare_firewall_truncated_windows_total`. Collector error reasons:
+`network`, `http`, `rate_limited`, `timeout`, `canceled`, `graphql`, `authz`
+and `loki`.
 
 All labels are bounded; individual IPs are never metric labels. Use Loki
 (`{namespace="abuseipdb"}`, `{job="cloudflare-firewall"}`, `{job="hubble-flows"}`)

@@ -271,6 +271,9 @@ func TestErrorReason(t *testing.T) {
 	if got := errorReason(&httpStatusError{status: 500}); got != "http" {
 		t.Fatalf("want http, got %s", got)
 	}
+	if got := errorReason(context.Canceled); got != "canceled" {
+		t.Fatalf("want canceled, got %s", got)
+	}
 }
 
 func TestReadBoundedRejectsTruncation(t *testing.T) {

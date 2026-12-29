@@ -166,13 +166,13 @@ func (g lazyGauge) Set(v float64) {
 func init() {
 	// Pre-initialize bounded error-reason counters to 0 so the first failure of a
 	// given reason produces a visible 0 -> 1 delta in Prometheus/VictoriaMetrics.
-	for _, r := range []string{"rate_limited", "http", "timeout", "network", "parse", "validation", "kube"} {
+	for _, r := range []string{"rate_limited", "http", "timeout", "network", "canceled", "parse", "validation", "kube"} {
 		metricSyncErrors.WithLabelValues(r)
 	}
-	for _, r := range []string{"rate_limited", "http", "bulk", "validation", "timeout", "network"} {
+	for _, r := range []string{"rate_limited", "http", "bulk", "validation", "timeout", "network", "canceled"} {
 		metricCloudflareSyncErrors.WithLabelValues(r)
 	}
-	for _, r := range []string{"authz", "graphql", "rate_limited", "http", "loki", "timeout", "network"} {
+	for _, r := range []string{"authz", "graphql", "rate_limited", "http", "loki", "timeout", "network", "canceled"} {
 		metricFirewallCollectorErrors.WithLabelValues(r)
 	}
 }

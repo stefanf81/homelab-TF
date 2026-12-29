@@ -188,14 +188,8 @@ func TestFetchDoesNotFollowCrossHostRedirect(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	// Use the same client policy as main() (no redirects, bounded timeout).
-	client := &http.Client{
-		Timeout: time.Second,
-		CheckRedirect: func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse
-		},
-	}
-	feed := &FeedClient{apiKey: "secret-api-key", limit: 10, http: client, log: discardLogger(), endpoint: srv.URL}
+	// Use the client constructor main() uses (no redirects, bounded timeout).
+	feed := &FeedClient{apiKey: "secret-api-key", limit: 10, http: newHTTPClient(time.Second), log: discardLogger(), endpoint: srv.URL}
 	_, status, err := feed.Fetch(context.Background())
 	if err == nil || status != http.StatusFound {
 		t.Fatalf("status=%d err=%v, want 302 and a non-retryable HTTP error", status, err)

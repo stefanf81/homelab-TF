@@ -276,6 +276,9 @@ func errorReason(err error) string {
 	if err == nil {
 		return ""
 	}
+	if errors.Is(err, context.Canceled) {
+		return "canceled"
+	}
 	var rl *rateLimitError
 	if errors.As(err, &rl) {
 		return "rate_limited"

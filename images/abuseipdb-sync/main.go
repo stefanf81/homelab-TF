@@ -19,6 +19,19 @@ import (
 
 var version = "dev"
 
+// newHTTPClient builds the client shared by every outbound API call. Custom
+// auth headers (AbuseIPDB's `Key`) are not stripped by Go's default cross-host
+// redirect policy, which only removes standard sensitive headers. These APIs
+// never redirect, so never follow one and never leak the key.
+func newHTTPClient(timeout time.Duration) *http.Client {
+	return &http.Client{
+		Timeout: timeout,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+}
+
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: logLevel(envString("LOG_LEVEL", "info"))}))
 	slog.SetDefault(logger)
@@ -37,16 +50,7 @@ func main() {
 	// Bound every apiserver request like the external HTTP clients: with the
 	// client-go default (no timeout) a hung call held the sink lock, so the
 	// per-minute stale check never ran and fail-open could not fire.
-	//
-	// Custom auth headers (AbuseIPDB's `Key`) are not stripped by Go's default
-	// cross-host redirect policy, which only removes standard sensitive headers.
-	// These APIs never redirect, so never follow one and never leak the key.
-	httpClient := &http.Client{
-		Timeout: cfg.HTTPTimeout,
-		CheckRedirect: func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse
-		},
-	}
+	httpClient := newHTTPClient(cfg.HTTPTimeout)
 	restConfig.Timeout = cfg.HTTPTimeout
 	dyn, err := dynamic.NewForConfig(restConfig)
 	if err != nil {

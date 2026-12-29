@@ -447,7 +447,7 @@
       "id": 7,
       "type": "timeseries",
       "title": "Sync errors by reason",
-      "description": "Failed synchronization attempts per displayed interval (minimum 5 minutes) by bounded reason (rate_limited, http, timeout, network, parse, validation or kube; see Last API status).",
+      "description": "Failed synchronization attempts per displayed interval (minimum 5 minutes) by bounded reason (rate_limited, http, timeout, network, canceled, parse, validation or kube; see Last API status).",
       "gridPos": {
         "x": 0,
         "y": 8,
@@ -1336,7 +1336,7 @@
       "id": 24,
       "type": "timeseries",
       "title": "Cloudflare sync errors by reason",
-      "description": "Failed Cloudflare synchronization attempts per displayed interval (minimum 5 minutes) by bounded reason (network/http/rate_limited/bulk/validation/timeout).",
+      "description": "Failed Cloudflare synchronization attempts per displayed interval (minimum 5 minutes) by bounded reason (network/http/rate_limited/bulk/validation/timeout/canceled).",
       "gridPos": {
         "x": 0,
         "y": 34,
