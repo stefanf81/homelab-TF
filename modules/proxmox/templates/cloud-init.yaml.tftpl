@@ -1,12 +1,12 @@
 #cloud-config
 users:
   - default
-  - name: ${ssh_user}
+  - name: ${jsonencode(trimspace(ssh_user))}
     groups: sudo
     shell: /bin/bash
     sudo: ALL=(ALL) NOPASSWD:ALL
     ssh_authorized_keys:
-      - ${ssh_public_key}
+      - ${jsonencode(trimspace(ssh_public_key))}
 
 package_update: true
 package_upgrade: true
@@ -248,16 +248,16 @@ runcmd:
   - ln -sf /dev/null /etc/systemd/logind.conf.d/unattended-upgrades-logind-maxdelay.conf
   - systemctl enable qemu-guest-agent
   - systemctl start qemu-guest-agent
+%{ if trimspace(docker_hub_mirror) != "" }
   - |
-    if [ -n "${docker_hub_mirror}" ]; then
-      mkdir -p /etc/rancher/k3s
-      cat <<'MIRROR_EOF' > /etc/rancher/k3s/registries.yaml
-      mirrors:
-        "docker.io":
-          endpoint:
-            - "${docker_hub_mirror}"
+    mkdir -p /etc/rancher/k3s
+    cat <<'MIRROR_EOF' > /etc/rancher/k3s/registries.yaml
+    mirrors:
+      "docker.io":
+        endpoint:
+          - ${jsonencode(trimspace(docker_hub_mirror))}
     MIRROR_EOF
-    fi
+%{ endif }
   # Commit-pinned and SHA-256-verified k3s installer (from tag v1.37.4+k3s1);
   # the installer itself verifies the downloaded k3s binary against GitHub's
   # published sha256sum-amd64.txt for INSTALL_K3S_VERSION.

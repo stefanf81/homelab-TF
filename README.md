@@ -80,8 +80,14 @@ make apply
 freshly fetched kubeconfig. For debugging, the two halves can run on their own:
 ```bash
 make provision   # Provisions VM; cloud-init installs k3s on boot
-make kubeconfig  # Waits for k3s boot to finish and fetches kubeconfig.yaml
+make kubeconfig  # Fetches from the existing node over SSH; does not run tofu apply
 ```
+
+`make kubeconfig` reads the node address, login and destination from OpenTofu
+state. Override them with `K3S_NODE_IP`, `K3S_SSH_USER` and
+`K3S_KUBECONFIG_PATH`. If the existing state lacks the login or destination
+output, it uses `ubuntu` and `./kubeconfig.yaml`; set the overrides if you
+configured different values. You can also set all three to fetch without state.
 
 Export `KUBECONFIG` for the session:
 ```bash

@@ -9,7 +9,7 @@
 # Usage:
 #   scripts/postgres/apply-roles.sh                 # live: kubectl exec into deploy/postgres-db
 #   scripts/postgres/apply-roles.sh --bootstrap     # empty database, before Flyway
-#   PSQL="docker exec -i pg psql -X -U postgres -d taskflow" scripts/postgres/apply-roles.sh   # a rehearsal copy
+#   scripts/postgres/apply-roles.sh -- docker exec -i pg psql -X -U postgres -d taskflow
 #
 # Needs: sops with the age key (SOPS_AGE_KEY_FILE), ruby, kubectl or docker.
 # Take a dump first (docs/SEC03_DB_ROLES.md); roles.sql is idempotent, re-running
@@ -18,17 +18,34 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
 bootstrap=false
-if [[ $# -eq 1 && $1 == --bootstrap ]]; then
+if [[ ${1:-} == --bootstrap ]]; then
   bootstrap=true
+  shift
+fi
+
+if [[ ${1:-} == -- && $# -gt 1 ]]; then
+  shift
+  psql_command=("$@")
 elif [[ $# -ne 0 ]]; then
-  echo "Usage: $0 [--bootstrap]" >&2
+  echo "Usage: $0 [--bootstrap] [-- COMMAND [ARG...]]" >&2
   exit 2
+elif [[ -n ${PSQL:-} ]]; then
+  # Compatibility with single-line, whitespace-delimited PSQL settings.
+  # Use -- for arguments containing spaces or for literal quoting.
+  read -r -a psql_command <<< "$PSQL"
+  if [[ ${#psql_command[@]} -eq 0 ]]; then
+    echo "PSQL must name a command" >&2
+    exit 2
+  fi
+else
+  psql_command=(kubectl --kubeconfig "${KUBECONFIG:-$PWD/kubeconfig.yaml}"
+                -n taskflow exec -i deploy/postgres-db -c postgres -- psql -X -U postgres -d taskflow)
 fi
 
 SECRETS=gitops/apps/taskflow/taskflow-db-roles-secrets.yaml
-KUBECONFIG="${KUBECONFIG:-$PWD/kubeconfig.yaml}"
-PSQL="${PSQL:-kubectl --kubeconfig $KUBECONFIG -n taskflow exec -i deploy/postgres-db -c postgres -- psql -X -U postgres -d taskflow}"
 
+# $stdin and the other expressions below belong to Ruby.
+# shellcheck disable=SC2016
 vars="$(sops -d "$SECRETS" | ruby -ryaml -e '
   want = { "taskflow-db-migrator" => "migrator_password", "taskflow-db-app" => "app_password",
            "taskflow-db-exporter" => "exporter_password" }
@@ -47,4 +64,4 @@ vars="$(sops -d "$SECRETS" | ruby -ryaml -e '
   if [[ $bootstrap == false ]]; then
     cat scripts/postgres/verify-roles.sql
   fi
-} | $PSQL
+} | "${psql_command[@]}"

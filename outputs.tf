@@ -12,3 +12,8 @@ output "kubeconfig_path" {
   value       = module.k3s_kubeconfig.kubeconfig_path
   description = "Absolute path of the fetched kubeconfig: export KUBECONFIG=$(tofu output -raw kubeconfig_path)"
 }
+
+output "kubeconfig_ssh_user" {
+  value       = trimspace(var.ssh_user)
+  description = "SSH login used by make kubeconfig to fetch from an existing node"
+}

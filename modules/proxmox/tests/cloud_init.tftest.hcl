@@ -20,7 +20,7 @@ variables {
   proxmox_node      = "homelab"
   datastore_id      = "local-lvm"
   network_bridge    = "vmbr0"
-  ssh_public_key    = "ssh-ed25519 AAAAtest"
+  ssh_public_key    = " ssh-ed25519 AAAAtest ops: # provisioner\n"
   ip_address        = "192.0.2.55/24"
   gateway           = "192.0.2.1"
   k3s_token         = "tok\"en"
@@ -60,6 +60,16 @@ run "renders_k3s_config" {
     condition     = can(yamldecode(proxmox_virtual_environment_file.cloud_config.source_raw[0].data))
     error_message = "the rendered snippet must be valid YAML"
   }
+
+  assert {
+    condition     = yamldecode(proxmox_virtual_environment_file.cloud_config.source_raw[0].data).users[1].ssh_authorized_keys[0] == trimspace(var.ssh_public_key)
+    error_message = "the full SSH key comment must survive YAML rendering as a string"
+  }
+
+  assert {
+    condition     = !strcontains(proxmox_virtual_environment_file.cloud_config.source_raw[0].data, "MIRROR_EOF")
+    error_message = "an empty mirror must omit the registry setup command"
+  }
 }
 
 run "docker_hub_mirror" {
@@ -70,11 +80,16 @@ run "docker_hub_mirror" {
   }
 
   variables {
-    docker_hub_mirror = "https://mirror.gcr.io"
+    docker_hub_mirror = " https://mirror.gcr.io:5000/cache "
   }
 
   assert {
-    condition     = strcontains(proxmox_virtual_environment_file.cloud_config.source_raw[0].data, "- \"https://mirror.gcr.io\"")
+    condition     = strcontains(proxmox_virtual_environment_file.cloud_config.source_raw[0].data, "- \"https://mirror.gcr.io:5000/cache\"")
     error_message = "the mirror must be written to registries.yaml"
+  }
+
+  assert {
+    condition     = can(yamldecode(proxmox_virtual_environment_file.cloud_config.source_raw[0].data))
+    error_message = "the snippet must still be valid YAML with the mirror enabled"
   }
 }

@@ -41,6 +41,11 @@ variable "network_bridge" {
 variable "ssh_public_key" {
   type        = string
   description = "SSH public key to inject into the VM"
+
+  validation {
+    condition     = can(regex("^(ssh-|ecdsa-|sk-)[A-Za-z0-9@._+-]+[ \t]+[A-Za-z0-9+/]+=*([ \t]+[^\r\n]*)?$", trimspace(var.ssh_public_key)))
+    error_message = "ssh_public_key must be one OpenSSH public key line, with an optional comment."
+  }
 }
 
 variable "vm_name" {
@@ -68,6 +73,11 @@ variable "ip_address" {
 variable "gateway" {
   type        = string
   description = "The gateway IP address (e.g. 192.168.1.1)"
+
+  validation {
+    condition     = can(cidrhost("${trimspace(var.gateway)}/${strcontains(var.gateway, ":") ? 128 : 32}", 0))
+    error_message = "gateway must be a valid IP address without a prefix length."
+  }
 }
 
 variable "cpu_cores" {
@@ -94,6 +104,11 @@ variable "ssh_user" {
   type        = string
   description = "The user cloud-init creates on the node (SSH key, passwordless sudo) and the kubeconfig fetch logs in as"
   default     = "ubuntu"
+
+  validation {
+    condition     = can(regex("^[a-z_][a-z0-9_-]{0,31}$", trimspace(var.ssh_user)))
+    error_message = "ssh_user must be a Linux login name: up to 32 lowercase letters, digits, underscores or hyphens, starting with a letter or underscore."
+  }
 }
 
 variable "k3s_token" {
@@ -118,6 +133,14 @@ variable "docker_hub_mirror" {
   type        = string
   description = "Optional URL for a Docker Hub mirror registry (e.g. https://mirror.gcr.io)"
   default     = ""
+
+  validation {
+    condition = try(trimspace(var.docker_hub_mirror) == "" || can(regex(
+      "^https?://([A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?|\\[[0-9A-Fa-f:]+\\])(:[0-9]{1,5})?(/[^[:space:]\"'<>\\\\?#]*)?$",
+      trimspace(var.docker_hub_mirror)
+    )), false)
+    error_message = "docker_hub_mirror must be empty or an HTTP(S) registry URL without credentials, a query, or a fragment."
+  }
 }
 
 variable "kubeconfig_path" {

@@ -81,9 +81,13 @@ destroy: ensure-cache
 provision: ensure-cache
 	tofu -chdir=$(ROOT) apply -target=module.proxmox
 
-# Waits for cloud-init's k3s install to finish, then downloads kubeconfig.
-kubeconfig: ensure-cache provision
-	tofu -chdir=$(ROOT) apply -target=module.k3s_kubeconfig
+# Refresh the kubeconfig from the existing node, without applying infrastructure.
+kubeconfig:
+	@set -e; \
+	node_ip="$${K3S_NODE_IP:-$$(tofu -chdir=$(ROOT) output -raw node_ip)}"; \
+	ssh_user="$${K3S_SSH_USER:-$$(tofu -chdir=$(ROOT) output -raw kubeconfig_ssh_user 2>/dev/null || printf '%s' ubuntu)}"; \
+	dest="$${K3S_KUBECONFIG_PATH:-$$(tofu -chdir=$(ROOT) output -raw kubeconfig_path 2>/dev/null || printf '%s' ./kubeconfig.yaml)}"; \
+	bash modules/k3s-kubeconfig/fetch.sh "$$node_ip" "$$ssh_user" "$$dest"
 
 # Installs Gateway API CRDs, Cilium, CoreDNS and Flux Operator from the exact
 # GitOps chart versions and cluster-vars-substituted values so Flux adopts them.

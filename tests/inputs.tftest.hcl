@@ -51,3 +51,35 @@ run "k3s_version_format" {
 
   expect_failures = [var.k3s_version]
 }
+
+run "ssh_user_cannot_be_an_option" {
+  command = plan
+  variables {
+    ssh_user = "-oProxyCommand"
+  }
+  expect_failures = [var.ssh_user]
+}
+
+run "ssh_public_key_must_be_one_line" {
+  command = plan
+  variables {
+    ssh_public_key = "ssh-ed25519 AAAAtest\nextra"
+  }
+  expect_failures = [var.ssh_public_key]
+}
+
+run "gateway_must_be_an_ip" {
+  command = plan
+  variables {
+    gateway = "192.0.2.999"
+  }
+  expect_failures = [var.gateway]
+}
+
+run "mirror_must_be_http_or_https" {
+  command = plan
+  variables {
+    docker_hub_mirror = "file:///etc/registry"
+  }
+  expect_failures = [var.docker_hub_mirror]
+}

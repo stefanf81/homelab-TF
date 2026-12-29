@@ -50,7 +50,7 @@ restored; Flyway must not initialize the target first.
    workloads will use. For a database outside Kubernetes:
 
    ```bash
-   PSQL='psql -X -U postgres -d taskflow' scripts/postgres/apply-roles.sh --bootstrap
+   scripts/postgres/apply-roles.sh --bootstrap -- psql -X -U postgres -d taskflow
    ```
 
 3. Restore the archive. `RESTORE_SCRATCH` is an existing directory on protected,

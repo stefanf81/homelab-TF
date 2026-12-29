@@ -116,6 +116,9 @@ jobs:
       - name: Test that a failed decryption never reaches the database restore
         run: tests/postgres/restore-test.sh
 
+      - name: Test database role command arguments
+        run: bash tests/postgres/apply-roles-test.sh
+
       - name: Check telemetry and security filter boundaries
         run: ruby scripts/check-observability-config.rb
 

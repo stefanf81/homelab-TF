@@ -36,4 +36,4 @@ if ! pg_restore --exit-on-error --single-transaction --username=postgres --dbnam
 fi
 
 cd -- "$scripts"
-PSQL='psql -X -U postgres -d taskflow' ./apply-roles.sh
+./apply-roles.sh -- psql -X -U postgres -d taskflow
