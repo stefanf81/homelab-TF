@@ -97,7 +97,12 @@ fetch_chart() { # <component-dir>; sets CHART_FILE
     echo "$CHART_URL:$CHART_VERSION is ${actual:-of unknown digest}, but Git pins $CHART_DIGEST" >&2
     return 1
   fi
-  CHART_FILE="$(ls "$dir"/chart/*.tgz)"
+  local charts=("$dir"/chart/*.tgz)
+  if [ "${#charts[@]}" -ne 1 ] || [ ! -f "${charts[0]}" ]; then
+    echo "Expected exactly one chart archive in $dir/chart" >&2
+    return 1
+  fi
+  CHART_FILE="${charts[0]}"
 }
 
 GATEWAY_API_DIR="gitops/infrastructure/controllers/gateway-api"

@@ -44,7 +44,7 @@ test: ensure-cache
 lint:
 	tflint --recursive --format compact
 
-# Render and schema-validate every path Flux reconciles (needs kustomize or kubectl, and kubeconform).
+# Render and schema-validate every path Flux reconciles (needs the pinned kubectl and kubeconform).
 validate-gitops:
 	scripts/validate-gitops.sh
 

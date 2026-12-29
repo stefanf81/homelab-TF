@@ -9,9 +9,10 @@
 # the working tree. Runs on the Ruby 2.6 that macOS ships, like the other hook script.
 require "json"
 require "yaml"
+require_relative "git-index"
 
 staged = ARGV.first == "--staged"
-files = staged ? ARGV.drop(1) : ARGV
+files = staged ? GitIndex.without_deleted(ARGV.drop(1)) : ARGV
 
 errors = files.map do |file|
   if staged
@@ -23,7 +24,7 @@ errors = files.map do |file|
 
     text = File.read(file, encoding: "UTF-8")
   end
-  file.end_with?(".json") ? JSON.parse(text) : YAML.load_stream(text)
+  file.end_with?(".json") ? JSON.parse(text) : YAML.parse_stream(text)
   nil
 rescue JSON::ParserError, Psych::Exception => e
   "#{file}: #{e.message.lines.first.strip}"

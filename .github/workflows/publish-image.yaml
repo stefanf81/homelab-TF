@@ -106,7 +106,13 @@ jobs:
           fi
           [[ "$IMAGE_NAME" =~ ^[a-z0-9][a-z0-9._-]*$ ]] || { echo "::error::invalid image name '$IMAGE_NAME'"; exit 1; }
           [[ "$CONTEXT" =~ ^images/[a-z0-9._-]+$ ]] || { echo "::error::context must be images/<name>, not '$CONTEXT'"; exit 1; }
-          for t in "$TAG" $EXTRA_TAGS; do
+           tags=("$TAG")
+           while IFS= read -r t; do
+             if [[ -n "$t" ]]; then
+               tags+=("$t")
+             fi
+           done <<< "$EXTRA_TAGS"
+           for t in "${tags[@]}"; do
             [[ "$t" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] || { echo "::error::invalid tag '$t'"; exit 1; }
           done
           owner="$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')"
@@ -405,9 +411,11 @@ jobs:
         run: |
           set -euo pipefail
           published=("${IMAGE}:${TAG}")
-          for t in $EXTRA_TAGS; do
-            published+=("${IMAGE}:${t}")
-          done
+           while IFS= read -r t; do
+             if [[ -n "$t" ]]; then
+               published+=("${IMAGE}:${t}")
+             fi
+           done <<< "$EXTRA_TAGS"
           tag_args=()
           for ref in "${published[@]}"; do
             tag_args+=(--tag "$ref")

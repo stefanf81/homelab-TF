@@ -8,15 +8,9 @@
 # each build is byte-identical. A path whose kustomization.yaml reads an excluded
 # file fails to build in the filtered tree.
 #
-# Needs: kubectl (embedded Kustomize) or kustomize.
+# Needs: kubectl (embedded Kustomize, as used in CI).
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
-
-if command -v kustomize >/dev/null 2>&1; then
-  build() { kustomize build "$1"; }
-else
-  build() { kubectl kustomize "$1"; }
-fi
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
@@ -47,11 +41,11 @@ done < <(
 
 fail=0
 for p in "${paths[@]}"; do
-  if ! build "$p" > "$tmp/full.yaml" 2>"$tmp/err"; then
+  if ! kubectl kustomize "$p" > "$tmp/full.yaml" 2>"$tmp/err"; then
     echo "FAIL $p does not build in the checkout: $(head -1 "$tmp/err")" >&2
     fail=1; continue
   fi
-  if ! (cd "$tmp/artifact" && build "$p") > "$tmp/filtered.yaml" 2>"$tmp/err"; then
+  if ! (cd "$tmp/artifact" && kubectl kustomize "$p") > "$tmp/filtered.yaml" 2>"$tmp/err"; then
     echo "FAIL $p does not build from the artifact (.sourceignore excludes a file it needs): $(head -1 "$tmp/err")" >&2
     fail=1; continue
   fi

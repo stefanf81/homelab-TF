@@ -32,6 +32,7 @@ on:
       - '.github/workflows/validate-waf-config.yaml'
       - '.github/actions/install-k8s-tools/**'
       - 'mise.toml'
+      - 'scripts/tool-versions.sh'
   push:
     branches:
       - main
@@ -56,6 +57,7 @@ on:
       - '.github/workflows/validate-waf-config.yaml'
       - '.github/actions/install-k8s-tools/**'
       - 'mise.toml'
+      - 'scripts/tool-versions.sh'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

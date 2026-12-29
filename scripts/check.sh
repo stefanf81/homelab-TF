@@ -103,21 +103,15 @@ zizmor_step() {
   # --offline: no GitHub token locally; CI also runs the online audits.
   docker run --rm --volume "$PWD:/repo:ro" --workdir /repo "$image" --offline .
 }
-renovate_step() {
-  local version
-  version="$(sed -n 's|^  image: renovate/renovate:\([0-9][0-9.]*\)@sha256:.*|\1|p' gitops/platform/renovate/job/renovate-job.yaml)"
-  npm_config_engine_strict=true npx --yes --package "renovate@${version}" renovate-config-validator --strict .github/renovate.json
-}
-
 # validate-opentofu.yaml
 step tofu-fmt       tofu                tofu fmt -check -recursive
 step tofu-validate  tofu                tofu_validate
 step tofu-test      tofu                tofu_tests
 step tflint         tflint              tflint --recursive --format compact
 # validate-gitops.yaml
-step gitops-schemas kubeconform,ruby    scripts/validate-gitops.sh
-step sourceignore   -                   scripts/check-sourceignore.sh
-step bootstrap      helm,ruby           bootstrap_dry_run
+step gitops-schemas kubectl,kubeconform,ruby scripts/validate-gitops.sh
+step sourceignore   kubectl             scripts/check-sourceignore.sh
+step bootstrap      helm,kubectl,ruby   bootstrap_dry_run
 step pg-restore     -                   tests/postgres/restore-test.sh
 step observability  ruby                ruby scripts/check-observability-config.rb
 step sops           ruby                ruby scripts/check-sops-secrets.rb
@@ -135,7 +129,7 @@ else
   step waf-config   docker,go,helm,ruby,python3 images/taskflow-caddy-coraza/tests/validate-configs.sh
   step waf-behaviour docker,python3     images/taskflow-caddy-coraza/tests/run-tests.sh
   step zizmor       docker              zizmor_step
-  step renovate     npx                 renovate_step
+  step renovate     node,npx            bash scripts/validate-renovate.sh
 fi
 
 [ -n "${list:-}" ] && exit 0

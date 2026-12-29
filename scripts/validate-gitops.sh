@@ -12,17 +12,11 @@
 # RenovateJob is skipped explicitly: the catalog schema lags the operator and rejects
 # spec.renovateConfig, which the deployed operator version accepts.
 #
-# Needs: kubectl (embedded Kustomize) or kustomize, kubeconform and ruby.
+# Needs: kubectl (the version pinned in mise.toml), kubeconform and ruby.
 # Usage: scripts/validate-gitops.sh [path ...]   (default: all Flux Kustomization paths)
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
-
-if command -v kustomize >/dev/null 2>&1; then
-  build() { kustomize build "$1"; }
-else
-  build() { kubectl kustomize "$1"; }
-fi
 
 if [ "$#" -gt 0 ]; then
   paths=("$@")
@@ -47,6 +41,18 @@ CRD_CATALOG_REF=49729e49e8f062933e3716a26540d41b0cd0856c
 K8S_VERSION="${KUBECTL_VERSION:-$(scripts/tool-versions.sh | sed -n 's/^KUBECTL_VERSION=//p')}"
 [ -n "$K8S_VERSION" ] || { echo "cannot determine the Kubernetes version from mise.toml" >&2; exit 1; }
 
+# Use the same embedded Kustomize as CI, even when standalone kustomize is installed.
+client="$(kubectl version --client --output=yaml | ruby -ryaml -e '
+  version = YAML.safe_load(STDIN.read)
+  puts [version.fetch("clientVersion").fetch("gitVersion"), version.fetch("kustomizeVersion")].join(" ")
+')"
+read -r actual kustomize_version <<< "$client"
+if [ "$actual" != "v$K8S_VERSION" ]; then
+  echo "Expected kubectl v$K8S_VERSION, got $actual. Run with the pinned kubectl (mise exec kubectl -- make validate-gitops)." >&2
+  exit 1
+fi
+echo "Rendering with kubectl $actual (Kustomize $kustomize_version)"
+
 # One schema download per kind for the whole run instead of one per path.
 if [ -n "${KUBECONFORM_CACHE:-}" ]; then
   schema_cache="$KUBECONFORM_CACHE"
@@ -60,7 +66,7 @@ fi
 # manifest below it; approximate that by concatenating them.
 render() {
   if [ -f "$1/kustomization.yaml" ]; then
-    build "$1"
+    kubectl kustomize "$1"
   else
     find "$1" -type f \( -name '*.yaml' -o -name '*.yml' \) | sort | while read -r f; do
       echo '---'; cat "$f"
@@ -74,10 +80,26 @@ fail=0
 # replaced. One left in the build means its Kustomization is missing from the
 # replacement targets in that directory's kustomization.yaml, and Flux would read the
 # name as a CEL expression.
-root="$(build gitops/clusters/taskflow)"
-if leftover="$(grep -nE '^ +readyExpr: applied-once$' <<< "$root")"; then
-  echo "UNREPLACED readyExpr name in gitops/clusters/taskflow (add the Kustomization to the replacement targets):" >&2
-  echo "$leftover" >&2
+root="$(kubectl kustomize gitops/clusters/taskflow)"
+if ! ruby -ryaml -e '
+  aliases = YAML.safe_load(File.read(ARGV.fetch(0))).fetch("data")
+  # kubectl kustomize emits unindented --- separators between resources.
+  unresolved = STDIN.read.split(/^---[ \t]*\r?\n/).flat_map do |resource|
+    doc = YAML.safe_load(resource)
+    next [] unless doc&.dig("kind") == "Kustomization" &&
+                   doc.fetch("apiVersion").start_with?("kustomize.toolkit.fluxcd.io/")
+
+    Array(doc.dig("spec", "dependsOn")).map do |dep|
+      expression = dep["readyExpr"]
+      next unless aliases.key?(expression)
+
+      "#{doc.dig("metadata", "name")} -> #{dep["name"]}: #{expression}"
+    end.compact
+  end
+  unless unresolved.empty?
+    abort "UNREPLACED readyExpr names in gitops/clusters/taskflow (add missing replacement targets):\n#{unresolved.join("\n")}"
+  end
+' gitops/clusters/taskflow/ready-expressions.yaml <<< "$root"; then
   fail=1
 fi
 
