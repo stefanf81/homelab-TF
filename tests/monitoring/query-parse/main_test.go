@@ -16,6 +16,7 @@ func TestRejectsInvalidQueries(t *testing.T) {
 		{Where: "sum_over_time without unwrap", Kind: LogQL, Expr: `sum(sum_over_time({job="a"} | json [5m]))`},
 		{Where: "metric query in a logs panel", Kind: LogQL, Selector: true, Expr: `sum(count_over_time({job="a"}[5m]))`},
 		{Where: "truncated line filter", Kind: LogQL, Selector: true, Expr: `{job="a"} |= `},
+		{Where: "invalid LogQL annotation", Kind: LogQL, Annotation: true, Expr: `{job="a"} |= `},
 	}
 	for _, q := range cases {
 		if Parse(q) == nil {
@@ -78,9 +79,13 @@ func TestExtractCoversRowsAnnotationsAndVariables(t *testing.T) {
        "targets": [{"refId": "A", "expr": "{job=\"a\"}"}, {"refId": "B", "expr": "{job=\"b\"}", "hide": true}]}
     ]}
   ],
-  "annotations": {"list": [{"name": "rollouts", "datasource": {"type": "prometheus", "uid": "VictoriaMetrics"}, "expr": "changes(x[5m]) > 0"}]},
+  "annotations": {"list": [
+    {"name": "rollouts", "datasource": {"type": "prometheus", "uid": "VictoriaMetrics"}, "expr": "changes(x[5m]) > 0"},
+    {"name": "deployment logs", "datasource": {"type": "loki"}, "expr": "{job=\"a\"} |= \"started\""},
+    {"name": "deployment count", "datasource": {"type": "loki"}, "expr": "count_over_time({job=\"a\"}[5m])"}
+  ]},
   "templating": {"list": [
-    {"name": "application", "type": "query", "datasource": {"type": "loki", "uid": "${lokiDatasource}"}, "query": "label_values({job=\"a\"}, application)"},
+    {"name": "application", "type": "query", "datasource": {"type": "loki", "uid": "${lokiDatasource}"}, "query": "label_values({job=\"variable\"}, application)"},
     {"name": "pod", "type": "query", "datasource": {"type": "prometheus", "uid": "${datasource}"}, "query": {"query": "label_values(up{namespace=~\"$namespace\"}, pod)"}},
     {"name": "job", "type": "query", "query": "label_values(job)"}
   ]}
@@ -93,20 +98,26 @@ func TestExtractCoversRowsAnnotationsAndVariables(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]Query{
-		`{job="a"}`:                   {Kind: LogQL, Selector: true},
-		`changes(x[5m]) > 0`:          {Kind: MetricsQL},
-		`up{namespace=~"$namespace"}`: {Kind: MetricsQL},
+		`{job="a"}`:                      {Kind: LogQL, Selector: true},
+		`{job="variable"}`:               {Kind: LogQL, Selector: true},
+		`changes(x[5m]) > 0`:             {Kind: MetricsQL, Annotation: true},
+		`{job="a"} |= "started"`:         {Kind: LogQL, Annotation: true},
+		`count_over_time({job="a"}[5m])`: {Kind: LogQL, Annotation: true},
+		`up{namespace=~"$namespace"}`:    {Kind: MetricsQL},
 	}
-	if len(queries) != 4 {
-		t.Fatalf("got %d queries, want 4 (hidden target and one-argument label_values skipped): %+v", len(queries), queries)
+	if len(queries) != len(want) {
+		t.Fatalf("got %d queries, want %d (hidden target and one-argument label_values skipped): %+v", len(queries), len(want), queries)
 	}
 	for _, q := range queries {
 		w, ok := want[q.Expr]
 		if !ok {
+			t.Errorf("unexpected query: %+v", q)
 			continue
 		}
-		if q.Kind != w.Kind || q.Selector != w.Selector {
-			t.Errorf("%s: kind=%s selector=%v, want kind=%s selector=%v", q.Where, q.Kind, q.Selector, w.Kind, w.Selector)
+		delete(want, q.Expr)
+		if q.Kind != w.Kind || q.Selector != w.Selector || q.Annotation != w.Annotation {
+			t.Errorf("%s: kind=%s selector=%v annotation=%v, want kind=%s selector=%v annotation=%v",
+				q.Where, q.Kind, q.Selector, q.Annotation, w.Kind, w.Selector, w.Annotation)
 		}
 		if err := Parse(q); err != nil {
 			t.Errorf("%s: %v", q.Where, err)

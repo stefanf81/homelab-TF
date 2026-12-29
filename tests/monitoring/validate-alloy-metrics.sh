@@ -9,6 +9,7 @@
 # URI under Loki's 256 KB line limit, and bounded method/rule_id labels. Needs docker,
 # ruby, python3 and a disposable Loki (LOKI_URL), which receives the redacted fixture
 # logs (use a fresh one after changing the pipeline: stored records are checked too).
+# Set ALLOY_LOKI_URL if Alloy needs a different base URL on LOKI_DOCKER_NETWORK.
 #
 # ALLOY_IMAGE is pinned to the app version of the Alloy Helm chart in
 # gitops/monitoring/logging/alloy-release.yaml;
@@ -29,7 +30,6 @@ resolve_alloy_image() {
   ' "$RELEASE" "$REPOSITORIES"
 }
 ALLOY_IMAGE="${ALLOY_IMAGE:-$(resolve_alloy_image)}"
-ALLOY_PORT="${ALLOY_PORT:-12367}"
 : "${LOKI_URL:?LOKI_URL must point at a reachable Loki}"
 
 tmp="$(mktemp -d)"
@@ -45,15 +45,18 @@ mkdir -p "$tmp/logs"
 
 echo "== testing Alloy logs-to-metrics with $ALLOY_IMAGE"
 python3 "$HERE/validate-alloy-metrics-fixtures.py" "$tmp/logs" "$tmp/truth.json"
-ruby "$HERE/validate-alloy-metrics-config.rb" "$RELEASE" "$tmp/config.alloy" "$LOKI_URL/loki/api/v1/push" "$tmp/truth.json"
+ruby "$HERE/validate-alloy-metrics-config.rb" "$RELEASE" "$tmp/config.alloy" \
+  "${ALLOY_LOKI_URL:-$LOKI_URL}/loki/api/v1/push" "$tmp/truth.json"
 chmod -R a+rX "$tmp"
 
-alloy_container="$(docker run -d --network host \
+alloy_container="$(docker run -d --network "${LOKI_DOCKER_NETWORK:-bridge}" \
+  --publish "127.0.0.1:${ALLOY_PORT:-}:12345" \
   -v "$tmp/config.alloy:/etc/alloy/config.alloy:ro" -v "$tmp/logs:/logs:ro" \
-  "$ALLOY_IMAGE" run --stability.level=experimental --server.http.listen-addr="127.0.0.1:$ALLOY_PORT" \
+  "$ALLOY_IMAGE" run --stability.level=experimental --server.http.listen-addr="0.0.0.0:12345" \
   --storage.path=/tmp/alloy /etc/alloy/config.alloy)"
+alloy_port="$(docker inspect --format '{{(index (index .NetworkSettings.Ports "12345/tcp") 0).HostPort}}' "$alloy_container")"
 
-if ! python3 "$HERE/validate-alloy-metrics-check.py" "$tmp/truth.json" "http://127.0.0.1:$ALLOY_PORT/metrics"; then
+if ! python3 "$HERE/validate-alloy-metrics-check.py" "$tmp/truth.json" "http://127.0.0.1:$alloy_port/metrics"; then
   docker logs "$alloy_container" >&2 || true
   exit 1
 fi

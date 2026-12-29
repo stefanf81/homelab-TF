@@ -24,11 +24,12 @@ VictoriaMetrics v1.159.0 builds with, so `increase_pure` and `topk_max` are acce
 would reject them). It needs Go and module downloads, not Docker or a cluster:
 
 ```sh
-(cd tests/monitoring/query-parse && go test ./... && go run . ../../*/dashboards/*.json)
+(cd tests/monitoring/query-parse && go test ./... && go run . ../../../gitops/monitoring/*/dashboards/*.json)
 ```
 
 Grafana variables are replaced first (`$__range` 6h, `$__interval` 5m, `$__rate_interval` 2m,
-dashboard variables `.*`). `go test` also feeds known-invalid queries, which must fail.
+dashboard variables `.*`). Loki annotations may use either a log selector or a
+metric expression. `go test` also feeds known-invalid queries, which must fail.
 `validate-configs.sh` runs it and fails when the pinned Loki module's major.minor differs from
 the deployed release (patch drift is only reported). Renovate does not bump this `go.mod`: on a
 Loki minor upgrade, update the `require` and re-copy the `replace` lines from that Loki tag's
@@ -46,6 +47,17 @@ the script.
 
 The `validate-waf-dashboard-metrics.py`, `validate-alloy-metrics.sh` and Loki query checks start
 disposable containers and need Docker. `verify-dashboards-live.py` queries a running cluster.
+
+`validate-configs.sh` pins the test Loki image by tag and multi-platform digest.
+Renovate tracks it in the Logging Stack group for review. Keep the image tag aligned
+with the Loki chart's app version; the suite checks the running image against the
+deployed version. `LOKI_IMAGE` can override the test image for migrations.
+
+The suite puts Alloy and Loki on a disposable Docker bridge and publishes their
+test endpoints on dynamic loopback ports. To run `validate-alloy-metrics.sh` alone,
+set `LOKI_URL` to a disposable Loki reachable from the host. For a host-only
+loopback URL, also set `LOKI_DOCKER_NETWORK` to Loki's Docker network and
+`ALLOY_LOKI_URL` to Loki's base URL from that network.
 
 `verify-dashboards-live.py --ranges all` runs the live query sweep at 1h, 6h, 24h, 7d, 14d and
 30d (or `--ranges 7d,30d`). Each query uses the step Grafana would send: the panel's or

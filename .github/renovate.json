@@ -110,6 +110,16 @@
       ],
       "depNameTemplate": "ghcr.io/zizmorcore/zizmor",
       "datasourceTemplate": "docker"
+    },
+    {
+      "description": "Update the Loki image tag and multi-platform digest used by the monitoring tests.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^images\\/taskflow-caddy-coraza\\/tests\\/validate-configs\\.sh$/"],
+      "matchStrings": [
+        "# loki-test-image: tracked by the dedicated regex manager in \\.github/renovate\\.json\\s+LOKI_TEST_IMAGE=\"grafana/loki:(?<currentValue>[^@\"]+)@(?<currentDigest>sha256:[a-f0-9]{64})\""
+      ],
+      "depNameTemplate": "grafana/loki",
+      "datasourceTemplate": "docker"
     }
   ],
   "packageRules": [
@@ -222,7 +232,7 @@
       "automerge": true
     },
     {
-      "description": "Own image taskflow-caddy-coraza (tags <caddy>-coraza<coraza>-r<revision>, revision never resets): order by Caddy version then revision. Built and tested by CI, so no release-age wait.",
+      "description": "Own image taskflow-caddy-coraza (tags <caddy>-coraza<coraza>-r<revision>, revision never resets): order by Caddy version then revision. A Coraza-only change with a new revision is a patch update to the image pin and can automerge; review the connector upgrade in the source dependency PR. Built and tested by CI, so no release-age wait.",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["ghcr.io/stefanf81/taskflow-caddy-coraza"],
       "versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-coraza\\d+\\.\\d+\\.\\d+-r(?<build>\\d+)$",
@@ -257,10 +267,18 @@
       "matchPackageNames": [
         "loki",
         "alloy",
+        "grafana/loki",
         "ghcr.io/grafana-community/helm-charts/loki",
         "ghcr.io/grafana/helm-charts/alloy"
       ],
       "groupName": "Logging Stack"
+    },
+    {
+      "description": "Review Loki test image updates with the chart: its runtime version must match the deployed Loki version.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["grafana/loki"],
+      "matchFileNames": ["images/taskflow-caddy-coraza/tests/validate-configs.sh"],
+      "automerge": false
     },
     {
       "description": "Group Proxmox CSI components together",

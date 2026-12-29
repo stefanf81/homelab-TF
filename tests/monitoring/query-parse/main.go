@@ -43,7 +43,9 @@ type Query struct {
 	// Selector is true for LogQL log queries and label_values() selectors,
 	// which are log selectors rather than sample (metric) expressions.
 	Selector bool
-	Expr     string
+	// Annotation queries can be either log selectors or sample expressions.
+	Annotation bool
+	Expr       string
 }
 
 // builtins are Grafana's global variables. Values are representative of the
@@ -85,6 +87,9 @@ func Parse(q Query) error {
 		return err
 	case q.Selector:
 		_, err := syntax.ParseLogSelector(expr, true)
+		return err
+	case q.Annotation:
+		_, err := syntax.ParseExpr(expr)
 		return err
 	default:
 		_, err := syntax.ParseSampleExpr(expr)
@@ -197,7 +202,12 @@ func Extract(path string) ([]Query, error) {
 		if a.Expr == "" {
 			continue
 		}
-		out = append(out, Query{Where: fmt.Sprintf("%s annotation %q", name, a.Name), Kind: kindOf(a.Datasource), Expr: a.Expr})
+		out = append(out, Query{
+			Where:      fmt.Sprintf("%s annotation %q", name, a.Name),
+			Kind:       kindOf(a.Datasource),
+			Annotation: true,
+			Expr:       a.Expr,
+		})
 	}
 	for _, v := range d.Templating.List {
 		if v.Type != "query" || len(v.Query) == 0 {

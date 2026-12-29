@@ -63,7 +63,9 @@ python3 "$MON_TESTS/validate-waf-dashboard-metrics.py"
 echo "== resolving deployed Loki version from its Helm release/repository"
 EXPECTED_LOKI_VERSION="$(ruby "$MON_TESTS/validate-loki-version.rb" "$LOKI_RELEASE" "$LOKI_REPOSITORIES")"
 export EXPECTED_LOKI_VERSION
-LOKI_IMAGE="${LOKI_IMAGE:-grafana/loki:$EXPECTED_LOKI_VERSION}"
+# loki-test-image: tracked by the dedicated regex manager in .github/renovate.json
+LOKI_TEST_IMAGE="grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e"
+LOKI_IMAGE="${LOKI_IMAGE:-$LOKI_TEST_IMAGE}"
 # Even an overridden/digest-pinned image must report the deployed version.
 # ALLOW_LOKI_VERSION_MISMATCH=1 explicitly permits migration testing.
 
@@ -106,9 +108,13 @@ deployment_image() { # <file>
 
 tmp="$(mktemp -d)"
 loki_container=""
+loki_network=""
 cleanup() {
   if [[ -n "$loki_container" ]]; then
     docker rm -f "$loki_container" >/dev/null 2>&1 || true
+  fi
+  if [[ -n "$loki_network" ]]; then
+    docker network rm "$loki_network" >/dev/null 2>&1 || true
   fi
   rm -rf "$tmp"
 }
@@ -128,7 +134,8 @@ for waf in frontend backend; do
 done
 
 echo "== validating LogQL with $LOKI_IMAGE"
-loki_container="$(docker run -d --rm --publish 127.0.0.1::3100 \
+loki_network="$(docker network create "taskflow-monitoring-${tmp##*/}")"
+loki_container="$(docker run -d --rm --network "$loki_network" --network-alias loki --publish 127.0.0.1::3100 \
   -v "$MON_TESTS/loki-validation.yaml:/etc/loki/validation.yaml:ro" \
   "$LOKI_IMAGE" -config.file=/etc/loki/validation.yaml)"
 loki_port="$(docker inspect --format '{{(index (index .NetworkSettings.Ports "3100/tcp") 0).HostPort}}' "$loki_container")"
@@ -142,7 +149,8 @@ echo "== testing dashboard validation guards"
 ruby "$MON_TESTS/validate-dashboards-test.rb"
 ruby "$MON_TESTS/validate-dashboard-versions-test.rb"
 
-# Runs after the guards so LOKI_URL (exported above) is the disposable Loki.
-"$MON_TESTS/validate-alloy-metrics.sh"
+# Host checks use the published port; Alloy writes directly over the bridge.
+LOKI_DOCKER_NETWORK="$loki_network" ALLOY_LOKI_URL="http://loki:3100" \
+  "$MON_TESTS/validate-alloy-metrics.sh"
 
 echo "all config validations passed"
