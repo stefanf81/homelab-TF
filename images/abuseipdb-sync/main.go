@@ -32,6 +32,23 @@ func newHTTPClient(timeout time.Duration) *http.Client {
 	}
 }
 
+// shutdownWorkers shares one time budget between draining HTTP and waiting for
+// the already-canceled background workers to finish.
+func shutdownWorkers(ctx context.Context, srv *http.Server, workers *sync.WaitGroup) error {
+	serverErr := srv.Shutdown(ctx)
+	done := make(chan struct{})
+	go func() {
+		workers.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+		return serverErr
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: logLevel(envString("LOG_LEVEL", "info"))}))
 	slog.SetDefault(logger)
@@ -156,25 +173,15 @@ func main() {
 			run(ctx)
 		}()
 	}
-	startWorker(func(ctx context.Context) {
-		app.reportFeedAge(ctx)
-	})
+	startWorker(app.reportFeedAge)
 	if app.firewall != nil {
 		startWorker(app.firewall.Run)
 	}
 	shutdown := func() {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		_ = srv.Shutdown(shutdownCtx)
-		done := make(chan struct{})
-		go func() {
-			workers.Wait()
-			close(done)
-		}()
-		select {
-		case <-done:
-		case <-shutdownCtx.Done():
-			logger.Warn("background workers did not finish before shutdown deadline")
+		if err := shutdownWorkers(shutdownCtx, srv, &workers); err != nil {
+			logger.Warn("shutdown did not complete", "error", err)
 		}
 		logger.Info("shutting down")
 	}

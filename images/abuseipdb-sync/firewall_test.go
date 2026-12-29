@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -39,6 +40,7 @@ func firewallTestClient(t *testing.T, srv *httptest.Server) *FirewallCollector {
 func TestAggregateFirewallEvents(t *testing.T) {
 	minute := "2026-09-19T10:00:30Z"
 	events := []cfFirewallEvent{
+		{Action: "block", Source: "firewallCustom", ClientIP: "192.0.2.10", RuleID: "r1", Host: "www.jokelab.dev", Path: "/z", Datetime: minute},
 		{Action: "block", Source: "firewallCustom", ClientIP: "192.0.2.10", RuleID: "r1", Host: "www.jokelab.dev", Path: "/a", Datetime: minute},
 		{Action: "block", Source: "firewallCustom", ClientIP: "192.0.2.10", RuleID: "r1", Host: "www.jokelab.dev", Path: "/b", Datetime: "2026-09-19T10:00:45Z"},
 		{Action: "block", Source: "firewallManaged", ClientIP: "192.0.2.11", RuleID: "r2", Host: "www.jokelab.dev", Datetime: minute},
@@ -47,11 +49,15 @@ func TestAggregateFirewallEvents(t *testing.T) {
 	if len(groups) != 2 {
 		t.Fatalf("want 2 groups, got %d", len(groups))
 	}
-	if groups[0].ClientIP != "192.0.2.10" || groups[0].Count != 2 {
+	if groups[0].ClientIP != "192.0.2.10" || groups[0].Count != 3 {
 		t.Fatalf("unexpected first group: %+v", groups[0])
 	}
 	if groups[0].Path != "/a" {
-		t.Fatalf("expected first path to be sampled, got %q", groups[0].Path)
+		t.Fatalf("expected earliest path with lexical tie-break, got %q", groups[0].Path)
+	}
+	slices.Reverse(events)
+	if reversed := aggregateFirewallEvents(events); !reflect.DeepEqual(reversed, groups) {
+		t.Fatal("reordering input changed the aggregated groups")
 	}
 }
 
@@ -73,13 +79,48 @@ func TestAggregateFirewallEventsIsDeterministic(t *testing.T) {
 			t.Fatalf("aggregation order varied across runs:\n got: %+v\nwant: %+v", got, want)
 		}
 	}
-	// A '|' in Host must not merge distinct groups.
+	// Both pairs concatenate to the same "r|a|b" suffix with the old key.
 	withPipe := []cfFirewallEvent{
 		{Action: "block", Source: "s", ClientIP: "192.0.2.1", RuleID: "r", Host: "a|b", Datetime: "2026-09-19T10:00:00Z"},
-		{Action: "block", Source: "s", ClientIP: "192.0.2.1", RuleID: "r", Host: "c|b", Datetime: "2026-09-19T10:00:00Z"},
+		{Action: "block", Source: "s", ClientIP: "192.0.2.1", RuleID: "r|a", Host: "b", Datetime: "2026-09-19T10:00:00Z"},
 	}
 	if groups := aggregateFirewallEvents(withPipe); len(groups) != 2 {
 		t.Fatalf("hosts with '|' collapsed into %d groups, want 2", len(groups))
+	}
+}
+
+func TestFirewallBatchTruncationCountsAllCollectedEvents(t *testing.T) {
+	const count = firewallLokiBatchLimit + 1
+	const source = "firewallCustom"
+	now := time.Date(2026, 9, 19, 10, 4, 0, 0, time.UTC)
+	mock := &firewallMock{t: t}
+	for i := range count {
+		mock.events = append(mock.events, map[string]any{
+			"action": "block", "source": source, "clientIP": "192.0.2.10",
+			"ruleId": fmt.Sprint(i), "datetime": now.Add(-3 * time.Minute).Format(time.RFC3339),
+		})
+	}
+	server := httptest.NewServer(mock)
+	defer server.Close()
+	client := firewallTestClient(t, server)
+	client.now = func() time.Time { return now }
+	client.limit = count + 1
+	counter := metricFirewallEvents.WithLabelValues("block", source)
+	before := counterValue(t, counter)
+	truncated := counterValue(t, metricFirewallTruncatedWindows)
+	if err := client.pollOnce(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if delta := counterValue(t, counter) - before; delta != count {
+		t.Fatalf("collected event count = %v, want %d", delta, count)
+	}
+	if delta := counterValue(t, metricFirewallTruncatedWindows) - truncated; delta != 1 {
+		t.Fatalf("truncated windows = %v, want 1", delta)
+	}
+	streams := mock.lokiBodies[0]["streams"].([]any)
+	entries := streams[0].(map[string]any)["values"].([]any)
+	if len(entries) != firewallLokiBatchLimit {
+		t.Fatalf("sent %d groups, want %d", len(entries), firewallLokiBatchLimit)
 	}
 }
 

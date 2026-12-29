@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -349,8 +350,8 @@ type firewallGroup struct {
 }
 
 // aggregateFirewallEvents collapses events into per-minute groups keyed by
-// client IP, action, rule source and host. Path and user agent are sampled
-// from the first event of the group.
+// client IP, action, source, rule and host. The earliest event supplies sample
+// fields, with a lexical tie-break so a replay is independent of API row order.
 func aggregateFirewallEvents(events []cfFirewallEvent) []firewallGroup {
 	type groupKey struct {
 		Minute   time.Time
@@ -360,7 +361,11 @@ func aggregateFirewallEvents(events []cfFirewallEvent) []firewallGroup {
 		RuleID   string
 		Host     string
 	}
-	index := map[groupKey]*firewallGroup{}
+	type groupSample struct {
+		event firewallGroup
+		time  time.Time
+	}
+	index := map[groupKey]groupSample{}
 	for _, e := range events {
 		ts, err := time.Parse(time.RFC3339, e.Datetime)
 		if err != nil {
@@ -375,11 +380,7 @@ func aggregateFirewallEvents(events []cfFirewallEvent) []firewallGroup {
 			RuleID:   e.RuleID,
 			Host:     e.Host,
 		}
-		if g, ok := index[key]; ok {
-			g.Count++
-			continue
-		}
-		index[key] = &firewallGroup{
+		event := firewallGroup{
 			Minute:    minute,
 			Action:    e.Action,
 			Source:    e.Source,
@@ -390,12 +391,24 @@ func aggregateFirewallEvents(events []cfFirewallEvent) []firewallGroup {
 			UserAgent: e.UserAgent,
 			ASN:       e.ClientASN,
 			Country:   e.Country,
-			Count:     1,
 		}
+		group, exists := index[key]
+		count := group.event.Count + 1
+		if !exists || ts.Before(group.time) ||
+			(ts.Equal(group.time) && cmp.Or(
+				cmp.Compare(event.Path, group.event.Path),
+				cmp.Compare(event.UserAgent, group.event.UserAgent),
+				cmp.Compare(event.ASN, group.event.ASN),
+				cmp.Compare(event.Country, group.event.Country),
+			) < 0) {
+			group = groupSample{event: event, time: ts}
+		}
+		group.event.Count = count
+		index[key] = group
 	}
 	groups := make([]firewallGroup, 0, len(index))
 	for _, g := range index {
-		groups = append(groups, *g)
+		groups = append(groups, g.event)
 	}
 	// Total order over all fields that can differ between groups: truncation at
 	// firewallLokiBatchLimit must not depend on Go's randomized map iteration.
@@ -404,24 +417,13 @@ func aggregateFirewallEvents(events []cfFirewallEvent) []firewallGroup {
 		if !a.Minute.Equal(b.Minute) {
 			return a.Minute.Before(b.Minute)
 		}
-		for _, field := range []struct {
-			a, b string
-		}{
-			{a.ClientIP, b.ClientIP},
-			{a.Action, b.Action},
-			{a.Source, b.Source},
-			{a.RuleID, b.RuleID},
-			{a.Host, b.Host},
-			{a.Path, b.Path},
-			{a.UserAgent, b.UserAgent},
-			{a.ASN, b.ASN},
-			{a.Country, b.Country},
-		} {
-			if field.a != field.b {
-				return field.a < field.b
-			}
-		}
-		return false
+		return cmp.Or(
+			cmp.Compare(a.ClientIP, b.ClientIP),
+			cmp.Compare(a.Action, b.Action),
+			cmp.Compare(a.Source, b.Source),
+			cmp.Compare(a.RuleID, b.RuleID),
+			cmp.Compare(a.Host, b.Host),
+		) < 0
 	})
 	return groups
 }

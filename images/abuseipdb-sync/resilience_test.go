@@ -176,14 +176,13 @@ func TestFeedErrorReasonTimeout(t *testing.T) {
 
 func TestFetchDoesNotFollowCrossHostRedirect(t *testing.T) {
 	var redirected atomic.Bool
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/steal" {
-			if r.Header.Get("Key") != "" {
-				redirected.Store(true)
-			}
-			return
-		}
-		w.Header().Set("Location", "https://evil.example/steal")
+	destination := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		redirected.Store(true)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer destination.Close()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Location", strings.Replace(destination.URL, "127.0.0.1", "localhost", 1))
 		w.WriteHeader(http.StatusFound)
 	}))
 	defer srv.Close()
@@ -195,10 +194,46 @@ func TestFetchDoesNotFollowCrossHostRedirect(t *testing.T) {
 		t.Fatalf("status=%d err=%v, want 302 and a non-retryable HTTP error", status, err)
 	}
 	if redirected.Load() {
-		t.Fatal("cross-host redirect received the API key")
+		t.Fatal("client contacted the redirect destination")
 	}
 	if reason := errorReason(err); reason != "http" {
 		t.Fatalf("errorReason = %q, want http", reason)
+	}
+}
+
+func TestShutdownWaitsForWorkers(t *testing.T) {
+	var workers sync.WaitGroup
+	workers.Add(1)
+	release := make(chan struct{})
+	defer close(release)
+	go func() {
+		defer workers.Done()
+		<-release
+	}()
+	deadline, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	if err := shutdownWorkers(deadline, &http.Server{}, &workers); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("shutdown with blocked worker: got %v, want deadline exceeded", err)
+	}
+}
+
+func TestShutdownCompletesAfterWorkerCleanup(t *testing.T) {
+	var workers sync.WaitGroup
+	workers.Add(1)
+	cleaned := make(chan struct{})
+	go func() {
+		defer workers.Done()
+		close(cleaned)
+	}()
+	deadline, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := shutdownWorkers(deadline, &http.Server{}, &workers); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-cleaned:
+	default:
+		t.Fatal("shutdown returned before worker cleanup")
 	}
 }
 

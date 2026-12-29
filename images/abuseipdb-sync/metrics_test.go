@@ -19,6 +19,31 @@ func collectCount(c prometheus.Collector) int {
 	return n
 }
 
+func TestCanceledErrorCountersAreExported(t *testing.T) {
+	for name, counter := range map[string]*prometheus.CounterVec{
+		"feed": metricSyncErrors, "cloudflare": metricCloudflareSyncErrors, "firewall": metricFirewallCollectorErrors,
+	} {
+		ch := make(chan prometheus.Metric, 16)
+		counter.Collect(ch)
+		close(ch)
+		found := false
+		for metric := range ch {
+			sample := &dto.Metric{}
+			if err := metric.Write(sample); err != nil {
+				t.Fatal(err)
+			}
+			for _, label := range sample.GetLabel() {
+				if label.GetName() == "reason" && label.GetValue() == "canceled" {
+					found = sample.GetCounter().GetValue() == 0
+				}
+			}
+		}
+		if !found {
+			t.Errorf("%s counter did not export a zero canceled series", name)
+		}
+	}
+}
+
 func lazyValue(t *testing.T, g lazyGauge) float64 {
 	t.Helper()
 	if collectCount(g.vec) == 0 {
