@@ -7,11 +7,10 @@ trap 'rm -rf "$tmp"' EXIT
 
 cat > "$tmp/tofu" <<'STUB'
 #!/usr/bin/env bash
-[[ $1 == -chdir=. && $2 == output && $3 == -raw ]] || exit 99
-case "$4" in
-  node_ip) printf '%s' '2001:db8::55' ;;
-  kubeconfig_ssh_user) printf '%s' 'deploy' ;;
-  kubeconfig_path) printf '%s' "$DEST" ;;
+[[ $# == 3 && $1 == -chdir=. && $2 == output && $3 == -json ]] || exit 99
+case "${STUB_STATE:-full}" in
+  full) jq -n --arg dest "$DEST" '{node_ip:{value:"2001:db8::55"}, kubeconfig_ssh_user:{value:"deploy"}, kubeconfig_path:{value:$dest}}' ;;
+  empty) printf '{}\n' ;;
   *) exit 99 ;;
 esac
 STUB
@@ -44,4 +43,10 @@ if SSH_FETCH_STATUS=1 make kubeconfig; then
 fi
 cmp "$DEST" "$tmp/expected"
 [[ $(find "$tmp" -name 'kubeconfig*.yaml.*' -print) == "" ]]
+if STUB_STATE=empty make kubeconfig > "$tmp/error" 2>&1; then
+  echo "Missing node IP was accepted" >&2
+  exit 1
+fi
+grep -Fq 'set K3S_NODE_IP' "$tmp/error"
+STUB_STATE=fail K3S_NODE_IP=2001:db8::55 K3S_SSH_USER=deploy K3S_KUBECONFIG_PATH="$DEST" make kubeconfig
 echo "OK kubeconfig refresh reads state only and replaces the file atomically"

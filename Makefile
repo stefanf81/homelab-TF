@@ -84,9 +84,13 @@ provision: ensure-cache
 # Refresh the kubeconfig from the existing node, without applying infrastructure.
 kubeconfig:
 	@set -e; \
-	node_ip="$${K3S_NODE_IP:-$$(tofu -chdir=$(ROOT) output -raw node_ip)}"; \
-	ssh_user="$${K3S_SSH_USER:-$$(tofu -chdir=$(ROOT) output -raw kubeconfig_ssh_user 2>/dev/null || printf '%s' ubuntu)}"; \
-	dest="$${K3S_KUBECONFIG_PATH:-$$(tofu -chdir=$(ROOT) output -raw kubeconfig_path 2>/dev/null || printf '%s' ./kubeconfig.yaml)}"; \
+	if [ -z "$${K3S_NODE_IP:-}" ] || [ -z "$${K3S_SSH_USER:-}" ] || [ -z "$${K3S_KUBECONFIG_PATH:-}" ]; then \
+		state="$$(tofu -chdir=$(ROOT) output -json)"; \
+	fi; \
+	node_ip="$${K3S_NODE_IP:-$$(printf '%s' "$$state" | jq -r '.node_ip.value // empty')}"; \
+	: "$${node_ip:?No node_ip in OpenTofu state; set K3S_NODE_IP to the existing node address}"; \
+	ssh_user="$${K3S_SSH_USER:-$$(printf '%s' "$$state" | jq -r '.kubeconfig_ssh_user.value // "ubuntu"')}"; \
+	dest="$${K3S_KUBECONFIG_PATH:-$$(printf '%s' "$$state" | jq -r '.kubeconfig_path.value // "./kubeconfig.yaml"')}"; \
 	bash modules/k3s-kubeconfig/fetch.sh "$$node_ip" "$$ssh_user" "$$dest"
 
 # Installs Gateway API CRDs, Cilium, CoreDNS and Flux Operator from the exact

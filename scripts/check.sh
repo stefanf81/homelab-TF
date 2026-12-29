@@ -114,7 +114,7 @@ step sourceignore   kubectl             scripts/check-sourceignore.sh
 step bootstrap      helm,kubectl,ruby   bootstrap_dry_run
 step pg-restore     -                   tests/postgres/restore-test.sh
 step pg-apply-roles ruby                bash tests/postgres/apply-roles-test.sh
-step kubeconfig     make                bash tests/kubeconfig-test.sh
+step kubeconfig     make,jq             bash tests/kubeconfig-test.sh
 step observability  ruby                ruby scripts/check-observability-config.rb
 step sops           ruby                ruby scripts/check-sops-secrets.rb
 step staged-yaml    ruby                ruby tests/staged-validators-test.rb

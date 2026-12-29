@@ -83,8 +83,8 @@ make provision   # Provisions VM; cloud-init installs k3s on boot
 make kubeconfig  # Fetches from the existing node over SSH; does not run tofu apply
 ```
 
-`make kubeconfig` reads the node address, login and destination from OpenTofu
-state. Override them with `K3S_NODE_IP`, `K3S_SSH_USER` and
+`make kubeconfig` uses `jq` to read the node address, login and destination
+from OpenTofu state. Override them with `K3S_NODE_IP`, `K3S_SSH_USER` and
 `K3S_KUBECONFIG_PATH`. If the existing state lacks the login or destination
 output, it uses `ubuntu` and `./kubeconfig.yaml`; set the overrides if you
 configured different values. You can also set all three to fetch without state.
