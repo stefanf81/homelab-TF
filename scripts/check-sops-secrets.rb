@@ -46,13 +46,21 @@ end
 errors = []
 files.each do |file|
   begin
-    docs = YAML.load_stream(read.call(file)).compact.select { |d| d.is_a?(Hash) }
+    # Apply safe_load's restricted visitor to each document. Older Psych
+    # versions used by the macOS hook do not have a safe stream loader.
+    loader = Psych::ClassLoader::Restricted.new([], [])
+    scanner = Psych::ScalarScanner.new(loader)
+    visitor = Psych::Visitors::NoAliasRuby.new(scanner, loader)
+    docs = YAML.parse_stream(read.call(file)).children.map { |node| visitor.accept(node) }.grep(Hash)
   rescue Psych::SyntaxError => e
     # Cannot vouch for a file it cannot read: fail, but say why.
     errors << "#{file}: not valid YAML, so its secrets cannot be checked (#{e.problem} at line #{e.line})"
     next
   rescue IOError, SystemCallError => e
     errors << "#{file}: #{e.message}"
+    next
+  rescue Psych::Exception
+    errors << "#{file}: contains unsupported YAML tags or aliases"
     next
   end
   encrypted_path = path_regex.match?(file)

@@ -115,6 +115,7 @@ step bootstrap      helm,kubectl,ruby   bootstrap_dry_run
 step pg-restore     -                   tests/postgres/restore-test.sh
 step observability  ruby                ruby scripts/check-observability-config.rb
 step sops           ruby                ruby scripts/check-sops-secrets.rb
+step staged-yaml    ruby                ruby tests/staged-validators-test.rb
 step jwt-key-format ruby                ruby tests/taskflow-jwt-keys-test.rb
 step postgres-major ruby                ruby scripts/check-postgres-major.rb
 step tool-versions  -                   scripts/check-tool-versions.sh

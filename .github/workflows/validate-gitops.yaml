@@ -23,6 +23,8 @@ on:
       - 'scripts/taskflow-jwt-keys.rb'
       - 'tests/taskflow-jwt-keys-test.rb'
       - 'scripts/git-index.rb'
+      - 'scripts/check-syntax.rb'
+      - 'tests/staged-validators-test.rb'
       - 'scripts/check-postgres-major.rb'
       - 'scripts/check-sourceignore.sh'
       - '.sourceignore'
@@ -47,6 +49,8 @@ on:
       - 'scripts/taskflow-jwt-keys.rb'
       - 'tests/taskflow-jwt-keys-test.rb'
       - 'scripts/git-index.rb'
+      - 'scripts/check-syntax.rb'
+      - 'tests/staged-validators-test.rb'
       - 'scripts/check-postgres-major.rb'
       - 'scripts/check-sourceignore.sh'
       - '.sourceignore'
@@ -120,6 +124,9 @@ jobs:
 
       - name: Test TaskFlow JWT key format validation
         run: ruby tests/taskflow-jwt-keys-test.rb
+
+      - name: Test staged YAML validators
+        run: ruby tests/staged-validators-test.rb
 
       - name: Check the PostgreSQL image against its data directory
         run: ruby scripts/check-postgres-major.rb
