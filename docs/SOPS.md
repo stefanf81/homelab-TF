@@ -168,6 +168,55 @@ Rotation does not protect what is already in the Git history: every earlier comm
 readable with the old key. After a suspected leak, change the secret values themselves as
 well (tokens, passwords, the JWT key).
 
+### TaskFlow JWT signing keys
+
+`gitops/apps/taskflow/taskflow-jwt-secrets.yaml` holds `taskflow-jwt-keys` with
+`APP_RSA_PRIVATE_KEY` and `APP_RSA_PUBLIC_KEY`. The backend requires an RSA keypair of
+at least **3072 bits** and expects each environment variable to be the base64-encoded
+DER of the key:
+
+* private key: **PKCS#8** DER (`BEGIN PRIVATE KEY`, not PKCS#1 `BEGIN RSA PRIVATE KEY`);
+* public key: **SubjectPublicKeyInfo (SPKI)** DER.
+
+Kubernetes base64-decodes every `Secret.data` value once before injecting it as an
+environment variable, so the plaintext values stored in `data:` are **base64 of the
+ASCII base64 DER** (double base64). Storing raw DER base64 in `data:` puts the DER
+bytes into the env var (Java sees NUL bytes). If you use `stringData:` instead, store
+only the inner base64 layer, since Kubernetes base64-encodes `stringData` itself. The
+values under `data:` are generated as follows:
+
+```bash
+umask 077
+tmpdir=$(mktemp -d)
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$tmpdir/private.pem"
+openssl pkcs8 -topk8 -nocrypt -in "$tmpdir/private.pem" -outform DER -out "$tmpdir/private.der"
+openssl pkey -in "$tmpdir/private.pem" -pubout -outform DER -out "$tmpdir/public.der"
+# Each line is the value for the matching Secret.data key (outer = Kubernetes, inner = env).
+base64 < "$tmpdir/private.der" | tr -d '\n' | base64 | tr -d '\n'; echo
+base64 < "$tmpdir/public.der" | tr -d '\n' | base64 | tr -d '\n'; echo
+rm -rf "$tmpdir"
+```
+
+Edit the file with `sops gitops/apps/taskflow/taskflow-jwt-secrets.yaml`, replace both
+`data:` values with those single-line strings, and check the pair before committing
+(the `sops` check only verifies encryption, not key format):
+
+```bash
+SOPS_AGE_KEY_FILE="$HOME/.config/sops/age/keys.txt" sops -d gitops/apps/taskflow/taskflow-jwt-secrets.yaml |
+  ruby -ryaml -rbase64 -ropenssl -e '
+    data = YAML.safe_load(STDIN.read).fetch("data")
+    key = OpenSSL::PKey.read(Base64.decode64(Base64.decode64(data.fetch("APP_RSA_PRIVATE_KEY"))))
+    pub = OpenSSL::PKey.read(Base64.decode64(Base64.decode64(data.fetch("APP_RSA_PUBLIC_KEY"))))
+    abort "not a matching RSA keypair of at least 3072 bits" unless
+      key.is_a?(OpenSSL::PKey::RSA) && pub.is_a?(OpenSSL::PKey::RSA) &&
+      pub.public_to_der == key.public_to_der && key.n.num_bits >= 3072
+    puts "OK #{key.n.num_bits}-bit PKCS#8/SPKI pair"
+  '
+```
+
+Reloader rolls the backend after the Secret changes. Existing sessions signed with the
+old key become invalid, so users must sign in again.
+
 **New environment without the old key:** the existing files cannot be decrypted. Put the
 new public key into `.sops.yaml`, write your own values into each `*-secrets.yaml` as plain
 `stringData`, and encrypt each again with `sops -e -i`.
