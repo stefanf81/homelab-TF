@@ -40,6 +40,9 @@ spec:
         cookie_name = "__Host-o2p-kyverno"
         cookie_secure = true
         cookie_samesite = "lax"
+        # Match the Hubble admin session policy: reauthenticate after a shift.
+        cookie_expire = "8h"
+        cookie_refresh = "0s"
         whitelist_domains = ["kyverno.${DOMAIN}"]
         reverse_proxy = true
         set_xauthrequest = true

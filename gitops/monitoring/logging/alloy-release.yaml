@@ -561,15 +561,15 @@ spec:
               // stage.replace replaces CAPTURE GROUPS, not the whole regexp.
               // Capture the entire sensitive header value array, not its key.
               // JSON strings may contain escaped quotes, backslashes and ']'.
-              // Also remove response Set-Cookie (audit part F, access-log resp_headers).
+              // Also remove response Set-Cookie and XSRF headers (audit part F, access-log resp_headers).
               stage.replace {
-                expression = `(?i)"(?:authorization|proxy-authorization|cookie|set-cookie)"\s*:\s*(\[\s*(?:"(?:\\.|[^"\\])*"\s*(?:,\s*"(?:\\.|[^"\\])*"\s*)*)?\])`
+                expression = `(?i)"(?:authorization|proxy-authorization|cookie|set-cookie|x-xsrf-token)"\s*:\s*(\[\s*(?:"(?:\\.|[^"\\])*"\s*(?:,\s*"(?:\\.|[^"\\])*"\s*)*)?\])`
                 replace    = "[\"REDACTED\"]"
               }
 
               // 2) Coraza's [data "Matched Data: <fragment> found within <VAR>: <value>"]
               // holds the value of the matched variable. Redact the fragment and the
-              // value when the variable is a cookie, an Authorization header, a request
+              // value when the variable is a cookie, a credential header, a request
               // body or an argument whose name looks like a credential; the variable
               // name stays. Other matched data (ARGS:q, User-Agent, ...) is the attack
               // evidence and is kept. This must run before the query-parameter stage,
@@ -577,7 +577,7 @@ spec:
               // so a fragment that long loses its "found within" part and is not
               // recognised.
               stage.replace {
-                expression = `(?i)\[data \\"Matched Data: ((?:[^\\]|\\u[0-9a-fA-F]{4}|\\\\(?:\\"|\\\\|[^\\]))*?) found within (?:MATCHED_VARS?:)?(?:REQUEST_COOKIES(?::[^:\s\\]*)?|REQUEST_HEADERS:(?:authorization|proxy-authorization|cookie)|REQUEST_BODY|ARGS(?:_GET|_POST)?:[^:\s\\]*(?:passw(?:or)?d|passphrase|pwd|secret|token|session|credential|authorization|api[_-]?key|private[_-]?key|jwt|code|state)[^:\s\\]*): ((?:[^\\]|\\u[0-9a-fA-F]{4}|\\\\(?:\\"|\\\\|[^\\]))*)\\"\]`
+                expression = `(?i)\[data \\"Matched Data: ((?:[^\\]|\\u[0-9a-fA-F]{4}|\\\\(?:\\"|\\\\|[^\\]))*?) found within (?:MATCHED_VARS?:)?(?:REQUEST_COOKIES(?::[^:\s\\]*)?|REQUEST_HEADERS:(?:authorization|proxy-authorization|cookie|x-xsrf-token)|REQUEST_BODY|ARGS(?:_GET|_POST)?:[^:\s\\]*(?:passw(?:or)?d|passphrase|pwd|secret|token|session|credential|authorization|api[_-]?key|private[_-]?key|jwt|code|state)[^:\s\\]*): ((?:[^\\]|\\u[0-9a-fA-F]{4}|\\\\(?:\\"|\\\\|[^\\]))*)\\"\]`
                 replace    = "REDACTED"
               }
 
@@ -918,5 +918,9 @@ spec:
         requests:
           cpu: 50m
           memory: 128Mi
+          ephemeral-storage: 32Mi
         limits:
           memory: 512Mi
+          # Covers local filesystem writes and container logs. The WAL and
+          # position files remain on the separately bounded 1Gi alloy-data PVC.
+          ephemeral-storage: 256Mi

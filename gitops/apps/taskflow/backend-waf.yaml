@@ -90,6 +90,8 @@ data:
                 request>headers>Authorization delete
                 request>headers>Proxy-Authorization delete
                 request>headers>Cookie delete
+                request>headers>X-Xsrf-Token delete
+                resp_headers>X-Xsrf-Token delete
             }
         }
 

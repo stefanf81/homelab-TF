@@ -48,7 +48,8 @@ spec:
   # ~16.6 GB/day of writes to the host's only NVMe (2026-11-03, per-process
   # sample, docs/NODE_HOST_TUNING.md §4.5). tmpfs counts against each controller's
   # memory limit; the artifact is ~3.3 MB unpacked, so builds need a few tens of MB.
-  # Patch as documented for FluxInstance (`temp` is volume 0 in both controllers).
+  # Match the named volume, regardless of controller volume order. Leave ample
+  # space for concurrent builds without letting scratch grow to the 1Gi memory cap.
   kustomize:
     patches:
       # Enforce the restricted Pod Security profile, not only warn (the Flux
@@ -69,12 +70,18 @@ spec:
           kind: Deployment
           name: "(kustomize-controller|helm-controller)"
         patch: |
-          - op: replace
-            path: /spec/template/spec/volumes/0
-            value:
-              name: temp
-              emptyDir:
-                medium: Memory
+          apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: not-used
+          spec:
+            template:
+              spec:
+                volumes:
+                  - name: temp
+                    emptyDir:
+                      medium: Memory
+                      sizeLimit: 256Mi
       # Leader election: renew every 15s instead of 5s (lease 60s, renew deadline
       # 40s; defaults 35s/30s/5s). The six controllers' Leases were ~0.9 of the ~7
       # writes/s to k3s's SQLite datastore (kine breakdown 2026-11-03,

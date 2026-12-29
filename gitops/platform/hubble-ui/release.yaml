@@ -40,6 +40,9 @@ spec:
         cookie_name = "__Host-o2p-hubble"
         cookie_secure = true
         cookie_samesite = "lax"
+        # One working shift for the admin UI; active sessions do not extend it.
+        cookie_expire = "8h"
+        cookie_refresh = "0s"
         whitelist_domains = ["hubble.${DOMAIN}"]
         reverse_proxy = true
         set_xauthrequest = true

@@ -13,6 +13,8 @@ spec:
     # be healthy, so one unhealthy workload does not freeze log collection.
     - name: taskflow-app
       readyExpr: applied-once
+    - name: abuseipdb
+      readyExpr: applied-once
     - name: trivy-operator
       readyExpr: applied-once
     - name: policy-reporter

@@ -179,6 +179,7 @@ for app, filename in APPS.items():
                         "pRoXy-AuThOrIzAtIoN": [token],
                         "cookie": [f"sid={token}; quoted=\"x]\""],
                         "COOKIE": [],
+                        "x-XsRf-ToKeN": [token, f"second {token}"],
                         "X-Keep": ["non-secret evidence"],
                         "Referer": [f"https://example.test/cb?password={token}&page=keep"],
                     },
@@ -192,7 +193,7 @@ for app, filename in APPS.items():
         expected["transaction"]["request"]["headers"]["Referer"] = ["https://example.test/cb?password=REDACTED&page=keep"]
         for headers in [expected["transaction"]["request"]["headers"], expected["transaction"]["response"]["headers"]]:
             for key in headers:
-                if key.lower() in ("authorization", "proxy-authorization", "cookie", "set-cookie"):
+                if key.lower() in ("authorization", "proxy-authorization", "cookie", "set-cookie", "x-xsrf-token"):
                     headers[key] = ["REDACTED"]
         lines.append(go_json(record))
         audit[(app, "false")] += 1
@@ -209,6 +210,7 @@ for app, filename in APPS.items():
         ("REQUEST_COOKIES:session", True), ("MATCHED_VARS:REQUEST_COOKIES:session", True),
         ("ARGS:password", True), ("ARGS_POST:json.refresh_token", True), ("MATCHED_VARS:ARGS_GET:api_key", True),
         ("REQUEST_HEADERS:authorization", True), ("REQUEST_BODY", True),
+        ("MATCHED_VARS:REQUEST_HEADERS:x-XsRf-ToKeN", True),
         ("ARGS:q", False), ("REQUEST_HEADERS:user-agent", False), ("ARGS_NAMES:password", False),
     ]
     messages, expected_messages = [], []
@@ -236,7 +238,7 @@ for app, filename in APPS.items():
 
     # The same secrets reach Loki through Coraza's per-rule log lines and the access log, which are
     # not audit records. Both are zap JSON (no HTML escaping, '&' stays '&').
-    for n, (variable, redacted) in enumerate(cases[:3] + cases[7:8]):
+    for n, (variable, redacted) in enumerate(cases[:3] + cases[7:9]):
         secret = f"{'SYNTHETIC' if redacted else 'KEPT'}_RULELINE_{n}{nasty}"
         data = f"Matched Data: {secret[:20]} found within {variable}: {secret}"
         shown = f"Matched Data: REDACTED found within {variable}: REDACTED" if redacted else data
@@ -257,7 +259,7 @@ for app, filename in APPS.items():
     lines.append(json.dumps(record, separators=(",", ":"), ensure_ascii=False))
     security[fixture_id] = {"record": expected, "method": ""}
 
-    # Caddy's own log filter only knows seven exact, case-sensitive query keys and three request
+    # Caddy's own log filter only knows seven exact, case-sensitive query keys and four request
     # headers; Alloy covers the rest on the same line, including upstream Set-Cookie responses.
     fixture_id = f"{app}-access-line"
     duration = 0.003
@@ -266,13 +268,15 @@ for app, filename in APPS.items():
               "request": {"client_ip": "192.0.2.4", "method": "GET", "host": "www.jokelab.dev",
                           "uri": "/cb?Password=SYNTHETIC_ACCESS&client_secret=SYNTHETIC_ACCESS&token=SYNTHETIC_ACCESS&keep=1",
                           "headers": {"Referer": ["https://example.test/cb?code=SYNTHETIC_ACCESS&page=keep"],
-                                      "User-Agent": ["fixture"]}},
+                                       "User-Agent": ["fixture"],
+                                       "X-XSRF-Token": ["SYNTHETIC_XSRF_ACCESS"]}},
               "duration": duration, "status": 200, "client_ip": "192.0.2.4",
               "resp_headers": {"Set-Cookie": ["refresh=SYNTHETIC_ACCESS; HttpOnly"], "Content-Type": ["text/html"]},
               "rate_limit_zone": None}
     expected = copy.deepcopy(record)
     expected["request"]["uri"] = "/cb?Password=REDACTED&client_secret=REDACTED&token=REDACTED&keep=1"
     expected["request"]["headers"]["Referer"] = ["https://example.test/cb?code=REDACTED&page=keep"]
+    expected["request"]["headers"]["X-XSRF-Token"] = ["REDACTED"]
     expected["resp_headers"]["Set-Cookie"] = ["REDACTED"]
     lines.append(json.dumps(record, separators=(",", ":")))
     requests[(app, "200", "GET")] += 1

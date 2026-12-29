@@ -209,6 +209,27 @@ run_suite() { # waf
   done
   [ -n "$ready" ] || fail "$waf: WAF did not become ready"
 
+  say "$waf: XSRF header is absent from the access log"
+  local xsrf="SYNTHETIC_WAF_XSRF_${waf}" xsrf_path="$base/xsrf-log-fixture"
+  r="$(req "$cb" "http://$edge:8080$xsrf_path" "X-Test-Client: 198.51.100.96" "x-xSrF-tOkEn: $xsrf")"
+  [ "$(json_field "$r" status)" = 200 ] || fail "$waf: access-log fixture did not reach the upstream"
+  docker logs "$caddy" 2>&1 | python3 -c '
+import json
+import sys
+
+path, token = sys.argv[1:]
+found = False
+for line in sys.stdin:
+    if not line.startswith("{"):
+        continue
+    entry = json.loads(line)
+    if entry.get("msg") == "handled request" and entry.get("request", {}).get("uri") == path:
+        found = True
+        assert token not in line, "XSRF token survived access-log filtering"
+        assert "x-xsrf-token" not in {key.lower() for key in entry["request"].get("headers", {})}
+assert found, "access-log fixture entry was missing"
+' "$xsrf_path" "$xsrf"
+
   if [ "$waf" = backend ]; then
     say "$waf: only /api/* is proxied (SEC-28)"
     local outside_before outside_after path
