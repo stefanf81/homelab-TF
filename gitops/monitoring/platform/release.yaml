@@ -82,10 +82,14 @@ spec:
             # group_interval 1m, repeat_interval 2m, send_resolved false.
             - matchers: ['alertname=~"Watchdog|InfoInhibitor"']
               receiver: blackhole
+            # Temporarily routed to `blackhole` until a real webhook URL is set
+            # in `alertmanager-secrets.yaml` (avoids the placeholder `phone`
+            # receiver looping on AlertmanagerClusterFailedToSendAlerts).
+            # Switch back to `phone` once `phone-url` is configured.
             - matchers: ['notify="true"']
-              receiver: phone
+              receiver: blackhole
             - matchers: ['severity="critical"']
-              receiver: phone
+              receiver: blackhole
         inhibit_rules:
           # A critical alert silences the warning of the same name and scope.
           - source_matchers: ['severity="critical"']

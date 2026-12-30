@@ -47,6 +47,10 @@ spec:
               value: "${DOMAIN},www.${DOMAIN},grafana.${DOMAIN},kyverno.${DOMAIN},hubble.${DOMAIN}"
             - name: PROXIED
               value: "true"
+            # Cluster/WAN is IPv4-only; disable IPv6 detection to avoid
+            # periodic "blocked network" errors every 5m.
+            - name: IP6_PROVIDER
+              value: "none"
           resources:
             requests:
               memory: "16Mi"
